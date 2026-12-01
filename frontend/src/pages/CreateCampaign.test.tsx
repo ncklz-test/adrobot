@@ -60,6 +60,7 @@ describe("CreateCampaign", () => {
       {
         method: "POST",
         url: "/api/campaigns",
+        contentType: "application/json",
         body: { name: "Spring push", geo: "mx, au", offer_id: 18001 },
       },
     ]);

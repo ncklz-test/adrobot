@@ -1,4 +1,4 @@
-/** Typed client of the adrobot backend API (spec 001, "HTTP API"). IDs are Keitaro IDs. */
+/** Typed client of the adrobot backend API (described in README.md). IDs are Keitaro IDs. */
 
 export interface AppConfig {
   keitaro_configured: boolean;
@@ -27,7 +27,7 @@ export interface OfferState {
   share: number;
   pinned: boolean;
   status: "active" | "removed";
-  /** State of the stream-offer link in Keitaro; "disabled" is marked in the row (spec rule 14). */
+  /** Link state in Keitaro, sent back unchanged on Push; "disabled" is marked in the row. */
   state: "active" | "disabled";
 }
 
@@ -90,7 +90,8 @@ async function request<T>(method: "GET" | "POST", path: string, body?: unknown):
   try {
     response = await fetch(path, {
       method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      // Every POST says JSON, body or not: the backend rejects other non-GET requests (CSRF).
+      headers: method === "GET" ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (error) {

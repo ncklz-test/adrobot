@@ -1,14 +1,15 @@
-"""The FastAPI application: the `/api` routes of spec 001 and the built frontend at `/`."""
+"""The FastAPI application: the JSON API under `/api` and the built frontend at `/`."""
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Annotated, Any
 
 import httpx
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -24,6 +25,9 @@ from adrobot.keitaro import (
 )
 
 JSON = dict[str, Any]
+
+ALLOWED_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
 class CampaignIn(BaseModel):
@@ -218,6 +222,35 @@ def _add_error_handlers(app: FastAPI) -> None:
         return JSONResponse({"detail": errors}, status_code=422)
 
 
+def _add_request_guards(app: FastAPI) -> None:
+    """Against CSRF and DNS rebinding: the app has no auth and trusts whoever reaches it.
+
+    A changing ``/api`` request must be JSON: a page on another site cannot send that without a
+    CORS preflight, which this app never approves. ``/api`` requests a browser marks as
+    cross-site are refused. Requests must name the app's own host.
+    """
+
+    @app.middleware("http")
+    async def require_json(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        path = request.url.path
+        if not (path == "/api" or path.startswith("/api/")):
+            return await call_next(request)
+        if request.method not in SAFE_METHODS:
+            media_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+            if media_type != "application/json":
+                return _detail(415, "Content-Type must be application/json")
+        # Even a GET reaches Keitaro (the campaign list), and the target logs every call:
+        # browsers mark requests made by another site's page, e.g. an <img src> pointing here.
+        if request.headers.get("sec-fetch-site") == "cross-site":
+            return _detail(403, "Cross-site requests are not allowed")
+        return await call_next(request)
+
+    # Starlette keeps the brackets of an IPv6 host, so "[::1]:8000" matches "[::1]".
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
+
+
 def _serve_frontend(app: FastAPI, dist: Path) -> None:
     """Serve the built SPA: files under ``dist``, ``index.html`` for every other non-API path."""
     root = dist.resolve()
@@ -227,10 +260,13 @@ def _serve_frontend(app: FastAPI, dist: Path) -> None:
     def frontend(path: str) -> FileResponse:
         if path == "api" or path.startswith("api/"):
             raise HTTPException(status_code=404, detail="Not Found")
-        candidate = (root / path).resolve()
-        if path and candidate.is_relative_to(root) and candidate.is_file():
-            return FileResponse(candidate)
-        return FileResponse(index)
+        # Checked lexically, before any filesystem call: on Windows, touching a client-supplied
+        # UNC path (\\host\share) opens an SMB connection to that host.
+        relative = PurePosixPath(path)
+        if "\\" in path or ":" in path or relative.is_absolute() or ".." in relative.parts:
+            return FileResponse(index)
+        candidate = root.joinpath(*relative.parts)
+        return FileResponse(candidate if candidate.is_file() else index)
 
 
 def create_app(
@@ -260,6 +296,7 @@ def create_app(
     app.state.keitaro = keitaro
     app.state.clock = clock or catalog.utcnow
     _add_error_handlers(app)
+    _add_request_guards(app)
     app.include_router(router)
     if (settings.frontend_dist / "index.html").is_file():
         _serve_frontend(app, settings.frontend_dist)

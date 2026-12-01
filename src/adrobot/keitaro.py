@@ -1,6 +1,12 @@
-"""Keitaro Admin API v1 client (spec 001 rules 6a-6d).
+"""Keitaro Admin API v1 client.
 
-Only the endpoints listed in rule 6a exist here: the target tracker logs every call.
+The target tracker logs every call, so the client sends no probing requests and has only these
+endpoints: ``GET /campaigns``, ``POST /campaigns``, ``GET /campaigns/{id}``,
+``DELETE /campaigns/{id}``, ``GET /campaigns/{id}/streams``, ``POST /streams``,
+``PUT /streams/{id}``, ``GET /offers``, ``GET /domains``, ``GET /groups?type=campaigns`` and
+``GET /traffic_sources``.
+
+A call fails on a non-2xx response and on a 2xx one whose body has an ``error`` key.
 Responses are returned as plain JSON objects and read leniently by the callers.
 """
 
@@ -31,7 +37,7 @@ class KeitaroError(Exception):
 
 
 class KeitaroNotConfiguredError(Exception):
-    """KEITARO_URL or KEITARO_API_KEY is empty (rule 6)."""
+    """KEITARO_URL or KEITARO_API_KEY is empty; the API answers 503."""
 
     def __init__(self) -> None:
         super().__init__(
@@ -55,7 +61,7 @@ def make_http_client(
 
 
 class KeitaroClient:
-    """One method per endpoint of rule 6a, over an injected ``httpx.Client``.
+    """One method per endpoint listed in the module docstring, over an injected ``httpx.Client``.
 
     The client must carry the base URL ``{KEITARO_URL}/admin_api/v1`` and the ``Api-Key`` header
     (see ``make_http_client``).
@@ -123,14 +129,18 @@ class KeitaroClient:
         body = _json_or_none(response)
         status = response.status_code
         if not response.is_success or (isinstance(body, dict) and "error" in body):
-            raise self._error(status, _describe_failure(status, body, response.text))
+            # Mask before _describe_failure cuts the text: a cut key would escape the mask.
+            text = self._mask(response.text)
+            raise self._error(status, _describe_failure(status, body, text))
         if expect_json and body is None:
             raise self._error(status, f"Keitaro returned a non-JSON response (HTTP {status})")
         return body
 
+    def _mask(self, text: str) -> str:
+        return text.replace(self._secret, "***") if self._secret else text
+
     def _error(self, status: int | None, message: str) -> KeitaroError:
-        if self._secret:
-            message = message.replace(self._secret, "***")
+        message = self._mask(message)
         logger.warning("Keitaro call failed: %s", message)
         return KeitaroError(status, message)
 
@@ -165,7 +175,7 @@ def _describe_failure(status: int, body: Any, text: str) -> str:
 
 
 def _error_text(body: Any) -> str:
-    """Rule 6b: ``error`` (string), ``detail[].msg`` or a field -> messages map."""
+    """Keitaro's error text: ``error`` (string), ``detail[].msg`` or a field -> messages map."""
     if not isinstance(body, dict):
         return ""
     error = body.get("error")

@@ -1,9 +1,14 @@
-"""The HTTP API around the parts: health, config, offer search, AC7, AC8 and the frontend."""
+"""The HTTP API around the parts: health, config, running without Keitaro settings, the API key
+never leaving the backend, offer search, the frontend and the CSRF / DNS-rebinding guards."""
 
+import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import httpx
 import pytest
-from conftest import AppFactory, FakeClock
+from conftest import AppFactory, FakeClock, SlowTransport
 from fake_keitaro import API_KEY, SEED_CAMPAIGN_ID, FakeKeitaro
 from fastapi.testclient import TestClient
 
@@ -19,7 +24,7 @@ def test_config_when_keitaro_is_configured(client: TestClient) -> None:
     }
 
 
-# --- AC8 -------------------------------------------------------------------------------------
+# --- without KEITARO_URL / KEITARO_API_KEY ---------------------------------------------------
 
 
 @pytest.fixture
@@ -65,7 +70,7 @@ def test_ac8_local_routes_work_without_keitaro(unconfigured: TestClient) -> None
     assert unconfigured.post("/api/streams/1172/cancel").status_code == 404
 
 
-# --- AC7 -------------------------------------------------------------------------------------
+# --- the API key never leaves the backend ----------------------------------------------------
 
 
 def test_ac7_api_key_is_in_no_response(
@@ -104,7 +109,22 @@ def test_ac7_api_key_is_in_no_response(
     assert API_KEY not in caplog.text
 
 
-# --- offer search (rule 6c) ------------------------------------------------------------------
+def test_ac7_api_key_at_the_cut_of_a_text_error_is_masked_whole(
+    make_client: AppFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    key = "k3y-0123456789abcdef0123456789abcdef"
+    # A non-JSON gateway page echoing the key across the 200-character cut of the error text.
+    page = "x" * 175 + f" Api-Key: {key} rejected by gateway"
+    transport = httpx.MockTransport(lambda _request: httpx.Response(400, text=page))
+    client = make_client(keitaro_api_key=key, transport=transport)
+    response = client.get("/api/campaigns")
+    assert response.status_code == 502
+    assert "Api-Key: ***" in response.json()["detail"]
+    assert key[:8] not in response.text
+    assert key[:8] not in caplog.text
+
+
+# --- offer search over the cached catalog ----------------------------------------------------
 
 
 def test_rule6c_empty_query_lists_the_first_20_active_offers(
@@ -160,6 +180,23 @@ def test_rule6c_offer_missing_from_the_cache_triggers_a_refresh(
     assert client.get("/api/offers?q=fresh").json() == [{"id": 18999, "name": "18999 Fresh offer"}]
 
 
+def test_rule6c_concurrent_searches_on_a_cold_cache_fetch_the_catalog_once(
+    make_client: AppFactory, kt: FakeKeitaro
+) -> None:
+    client = make_client(transport=SlowTransport(kt))
+    queries = ["a", "b", "c", "d"]
+    start = threading.Barrier(len(queries))
+
+    def search(query: str) -> int:
+        start.wait()
+        return client.get("/api/offers", params={"q": query}).status_code
+
+    with ThreadPoolExecutor(len(queries)) as pool:
+        statuses = list(pool.map(search, queries))
+    assert statuses == [200] * len(queries)
+    assert len(kt.calls("GET", "/offers")) == 1
+
+
 # --- the built frontend ----------------------------------------------------------------------
 
 
@@ -185,6 +222,88 @@ def test_ac10_frontend_is_served_with_an_spa_fallback(make_client: AppFactory, d
     assert missing.json() == {"detail": "Not Found"}
 
 
+def test_ac10_spa_fallback_never_touches_paths_outside_the_dist(
+    make_client: AppFactory, dist: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = make_client(frontend_dist=dist)
+    root = dist.resolve()
+    escaped: list[str] = []
+    real_resolve, real_is_file = Path.resolve, Path.is_file
+
+    def inside(path: Path) -> bool:
+        if Path(os.path.normpath(path)).is_relative_to(root):
+            return True
+        escaped.append(str(path))
+        return False
+
+    # On Windows, resolving \\host\share opens an SMB connection: never pass such paths on.
+    monkeypatch.setattr(
+        Path, "resolve", lambda self, *a, **k: real_resolve(self, *a, **k) if inside(self) else self
+    )
+    monkeypatch.setattr(
+        Path,
+        "is_file",
+        lambda self, *a, **k: real_is_file(self, *a, **k) if inside(self) else False,
+    )
+    for url in [
+        "/%5c%5chost%5cshare%5cx",
+        "/..%2f..%2fpyproject.toml",
+        "/C:%5cWindows%5cwin.ini",
+        "http://127.0.0.1///host/share/x",
+    ]:
+        assert client.get(url).text == "<html>adrobot</html>", url
+    assert client.get("/assets/app.js").text == "console.log(1)"
+    assert client.get("/api/health").json() == {"status": "ok"}
+    assert escaped == []
+
+
 def test_ac10_without_a_build_only_the_api_is_served(client: TestClient) -> None:
     assert client.get("/").status_code == 404
     assert client.get("/api/health").status_code == 200
+
+
+# --- CSRF and DNS rebinding ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("content_type", ["text/plain", "application/x-www-form-urlencoded", None])
+def test_post_without_json_content_type_is_415_and_reaches_no_keitaro(
+    client: TestClient, kt: FakeKeitaro, content_type: str | None
+) -> None:
+    client.post(f"/api/campaigns/{SEED_CAMPAIGN_ID}/fetch")
+    assert client.post("/api/streams/1172/offers/18002/remove").json()["dirty"] is True
+    kt.requests.clear()
+    # A request any web page can send cross-site without a CORS preflight.
+    del client.headers["Content-Type"]
+    headers = {"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"}
+    if content_type is not None:
+        headers["Content-Type"] = content_type
+    response = client.post("/api/streams/1172/push", headers=headers)
+    assert response.status_code == 415
+    assert response.json() == {"detail": "Content-Type must be application/json"}
+    assert kt.requests == []
+    json_type = {"Content-Type": "application/json; charset=utf-8"}
+    assert client.post("/api/streams/1172/push", headers=json_type).status_code == 200
+
+
+def test_requests_for_a_foreign_host_are_400(client: TestClient, kt: FakeKeitaro) -> None:
+    # DNS rebinding: a hostile name resolving to 127.0.0.1 keeps its own Host header.
+    assert client.get("/api/campaigns", headers={"Host": "evil.example"}).status_code == 400
+    assert kt.requests == []
+    for host in ["localhost:8000", "127.0.0.1:8000", "[::1]:8000", "localhost:5173"]:
+        assert client.get("/api/health", headers={"Host": host}).status_code == 200, host
+
+
+def test_api_requests_a_browser_marks_cross_site_are_403(
+    client: TestClient, kt: FakeKeitaro
+) -> None:
+    # e.g. <img src="http://127.0.0.1:8000/api/campaigns"> on another site: a GET that would
+    # otherwise reach Keitaro and show up in its call log.
+    response = client.get("/api/campaigns", headers={"Sec-Fetch-Site": "cross-site"})
+    assert response.status_code == 403
+    assert response.json() == {"detail": "Cross-site requests are not allowed"}
+    assert kt.requests == []
+    # The app's own pages (same-origin, also through the Vite proxy) and curl (no header) pass.
+    assert (
+        client.get("/api/campaigns", headers={"Sec-Fetch-Site": "same-origin"}).status_code == 200
+    )
+    assert client.get("/api/campaigns").status_code == 200

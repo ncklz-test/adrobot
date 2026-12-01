@@ -1,5 +1,6 @@
 """Shared fixtures: a fake Keitaro reached through an httpx transport, and the app under test."""
 
+import time
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
@@ -10,12 +11,17 @@ import pytest
 from fake_keitaro import API_KEY, FakeKeitaro, create_fake_keitaro
 from fastapi.testclient import TestClient
 
+from adrobot import catalog
 from adrobot.api import create_app
 from adrobot.config import Settings
 from adrobot.db import make_engine
 from adrobot.models import Base
 
 KEITARO_URL = "http://kt-fake.test"
+# The app answers only its own hosts and takes only JSON POSTs (the CSRF guard). The browser
+# client sends Content-Type: application/json on every POST; the test client on every request.
+BASE_URL = "http://127.0.0.1"
+JSON_HEADERS = {"Content-Type": "application/json"}
 
 
 class FakeKeitaroTransport(httpx.BaseTransport):
@@ -34,6 +40,14 @@ class FakeKeitaroTransport(httpx.BaseTransport):
 
     def close(self) -> None:
         self._client.close()
+
+
+class SlowTransport(FakeKeitaroTransport):
+    """The fake Keitaro answering after a pause, like a remote tracker with a big catalog."""
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        time.sleep(0.3)
+        return super().handle_request(request)
 
 
 class FakeClock:
@@ -67,6 +81,12 @@ def create_schema(settings: Settings) -> None:
     engine.dispose()
 
 
+@pytest.fixture(autouse=True)
+def no_catalog_failure_memory(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The catalog remembers a failed GET /offers process-wide; start every test without one."""
+    monkeypatch.setattr(catalog, "_last_failure", None)
+
+
 @pytest.fixture
 def kt() -> FakeKeitaro:
     return FakeKeitaro()
@@ -82,14 +102,16 @@ AppFactory = Callable[..., TestClient]
 
 @pytest.fixture
 def make_client(tmp_path: Path, kt: FakeKeitaro, clock: FakeClock) -> Iterator[AppFactory]:
-    """Start the app with ``make_settings(tmp_path, **overrides)`` against the fake Keitaro."""
+    """Start the app with ``make_settings(tmp_path, **overrides)`` against the fake Keitaro,
+    or against ``transport`` when one is given."""
     with ExitStack() as stack:
 
-        def make(**overrides: object) -> TestClient:
+        def make(transport: httpx.BaseTransport | None = None, **overrides: object) -> TestClient:
             settings = make_settings(tmp_path, **overrides)
             create_schema(settings)
-            app = create_app(settings, keitaro_transport=FakeKeitaroTransport(kt), clock=clock)
-            return stack.enter_context(TestClient(app))
+            transport = transport or FakeKeitaroTransport(kt)
+            app = create_app(settings, keitaro_transport=transport, clock=clock)
+            return stack.enter_context(TestClient(app, base_url=BASE_URL, headers=JSON_HEADERS))
 
         yield make
 

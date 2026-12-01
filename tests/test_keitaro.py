@@ -1,4 +1,4 @@
-"""Rules 6a-6d: the Keitaro client, its error rule and lenient parsing; AC7 at the client level."""
+"""The Keitaro client: its endpoints, how it reads errors, lenient parsing, masking the API key."""
 
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -177,6 +177,17 @@ def test_rule6b_network_error_means_tracker_unavailable(tmp_path: Path) -> None:
 def test_ac7_api_key_echoed_by_keitaro_is_masked(tmp_path: Path) -> None:
     error = failing(tmp_path, httpx.Response(400, json={"error": f"Key {SECRET} is invalid"}))
     assert error.message == "Keitaro error (HTTP 400): Key *** is invalid"
+
+
+def test_ac7_api_key_at_the_cut_of_a_text_error_is_masked_whole(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A non-JSON page echoing the key across the 200-character cut of the error text.
+    page = "x" * 180 + f" Api-Key: {SECRET} rejected by gateway"
+    error = failing(tmp_path, httpx.Response(400, text=page))
+    assert "Api-Key: ***" in error.message
+    assert SECRET[:8] not in error.message
+    assert SECRET[:8] not in caplog.text
 
 
 def test_ac7_api_key_in_a_network_error_is_masked(tmp_path: Path) -> None:

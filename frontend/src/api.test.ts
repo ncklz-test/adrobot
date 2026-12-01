@@ -31,7 +31,7 @@ describe("offerLabel", () => {
 });
 
 describe("api client", () => {
-  it("calls every endpoint with the right method, path and body", async () => {
+  it("calls every endpoint with the right method, path, Content-Type and body", async () => {
     const requests = mockFetch(() => ({ body: {} }));
     await getHealth();
     await getConfig();
@@ -46,20 +46,20 @@ describe("api client", () => {
     await pinOffer(11, 7, true);
     await pushStream(11);
     await cancelStream(11);
-    expect(requests.map((r) => [r.method, r.url, r.body])).toEqual([
-      ["GET", "/api/health", undefined],
-      ["GET", "/api/config", undefined],
-      ["GET", "/api/offers?q=a%20b%26c", undefined],
-      ["GET", "/api/campaigns", undefined],
-      ["POST", "/api/campaigns", { name: "N", geo: "MX", offer_id: 7 }],
-      ["GET", "/api/campaigns/5", undefined],
-      ["POST", "/api/campaigns/5/fetch", undefined],
-      ["POST", "/api/streams/11/offers", { offer_id: 7 }],
-      ["POST", "/api/streams/11/offers/7/remove", undefined],
-      ["POST", "/api/streams/11/offers/7/restore", undefined],
-      ["POST", "/api/streams/11/offers/7/pin", { pinned: true }],
-      ["POST", "/api/streams/11/push", undefined],
-      ["POST", "/api/streams/11/cancel", undefined],
+    expect(requests.map((r) => [r.method, r.url, r.contentType, r.body])).toEqual([
+      ["GET", "/api/health", null, undefined],
+      ["GET", "/api/config", null, undefined],
+      ["GET", "/api/offers?q=a%20b%26c", null, undefined],
+      ["GET", "/api/campaigns", null, undefined],
+      ["POST", "/api/campaigns", "application/json", { name: "N", geo: "MX", offer_id: 7 }],
+      ["GET", "/api/campaigns/5", null, undefined],
+      ["POST", "/api/campaigns/5/fetch", "application/json", undefined],
+      ["POST", "/api/streams/11/offers", "application/json", { offer_id: 7 }],
+      ["POST", "/api/streams/11/offers/7/remove", "application/json", undefined],
+      ["POST", "/api/streams/11/offers/7/restore", "application/json", undefined],
+      ["POST", "/api/streams/11/offers/7/pin", "application/json", { pinned: true }],
+      ["POST", "/api/streams/11/push", "application/json", undefined],
+      ["POST", "/api/streams/11/cancel", "application/json", undefined],
     ]);
   });
 

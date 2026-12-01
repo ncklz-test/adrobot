@@ -3,6 +3,7 @@ import { vi } from "vitest";
 export interface RecordedRequest {
   method: string;
   url: string;
+  contentType: string | null;
   body: unknown;
 }
 
@@ -22,6 +23,7 @@ export function mockFetch(handler: Handler): RecordedRequest[] {
       const request: RecordedRequest = {
         method: init?.method ?? "GET",
         url: String(input),
+        contentType: new Headers(init?.headers).get("Content-Type"),
         body: init?.body === undefined ? undefined : JSON.parse(String(init.body)),
       };
       requests.push(request);
