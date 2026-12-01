@@ -3,8 +3,16 @@ name = "adrobot"
 version = "0.1.0"
 description = "Keitaro campaign creator and offer editor: FastAPI + SQLAlchemy backend, React frontend."
 readme = "README.md"
-requires-python = ">=3.12"
-dependencies = []
+# 3.12.4 fixed ipaddress's private and global tables (CVE-2024-4032).
+requires-python = ">=3.12.4"
+dependencies = [
+    "alembic>=1.20.1",
+    "fastapi>=0.165.0",
+    "httpx>=0.29.0",
+    "pydantic-settings>=2.16.3",
+    "sqlalchemy>=2",
+    "uvicorn>=0.55.0",
+]
 
 [project.scripts]
 adrobot = "adrobot.__main__:main"
@@ -13,16 +21,33 @@ adrobot = "adrobot.__main__:main"
 dev = ["pytest>=8", "ruff>=0.16"]
 
 [build-system]
-requires = ["uv_build>=0.12,<0.13"]
+requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
+
+[tool.uv]
+# uv before 0.13.4 trusts a compromised root certificate (GHSA-hq85-5cpj-mr62) when it talks to
+# PyPI, and 0.13.6 is the first uv that can download Python 3.12.16 (.python-version).
+required-version = ">=0.13.6"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+# Any warning fails a test, an unclosed socket's ResourceWarning included.
+filterwarnings = [
+    "error",
+    # Starlette 1.x wants its TestClient to run on httpx2 and warns once on import when it finds
+    # only httpx, which this project uses as its HTTP client. Not a problem in our code.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning",
+]
 
 [tool.ruff]
 line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+# S: flake8-bandit security rules; PLE2502: no raw bidi control characters in the source.
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "S", "PLE2502"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests may assert and use API-key literals for the fake tracker.
+"tests/**" = ["S101", "S105", "S106"]

@@ -23,3 +23,6 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+
+# local SQLite database (DATABASE_URL default)
+*.db
