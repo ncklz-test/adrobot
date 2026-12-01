@@ -103,6 +103,12 @@ export function OfferSearch({ id, label, invalid, describedBy, onChange }: Offer
   const showList = open && results.length > 0;
   const showEmpty = open && error === null && resultsFor === text.trim() && results.length === 0;
   const optionId = (index: number) => `${listboxId}-option-${index}`;
+  const activeId = showList && active >= 0 ? optionId(active) : undefined;
+
+  // The list scrolls (max-height in styles.css): keep the keyboard highlight visible.
+  useEffect(() => {
+    if (activeId) document.getElementById(activeId)?.scrollIntoView({ block: "nearest" });
+  }, [activeId]);
 
   return (
     <div className="combo">
@@ -114,7 +120,7 @@ export function OfferSearch({ id, label, invalid, describedBy, onChange }: Offer
         aria-expanded={showList}
         aria-controls={listboxId}
         aria-autocomplete="list"
-        aria-activedescendant={showList && active >= 0 ? optionId(active) : undefined}
+        aria-activedescendant={activeId}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
         autoComplete="off"

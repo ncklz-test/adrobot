@@ -66,6 +66,33 @@ describe("OfferSearch", () => {
     expect(onChange).toHaveBeenLastCalledWith(null);
   });
 
+  it("scrolls the highlighted option into view", async () => {
+    mockOffers();
+    // scrollIntoView is a no-op stub in jsdom (test/setup.ts): record which element each call scrolls.
+    const scrolled: [string, unknown][] = [];
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
+      this: Element,
+      options,
+    ) {
+      scrolled.push([this.id, options]);
+    });
+    const user = userEvent.setup();
+    render(<OfferSearch label="Offer" onChange={() => {}} />);
+
+    await user.type(screen.getByRole("combobox", { name: "Offer" }), "d");
+    const options = await screen.findAllByRole("option");
+    expect(options).toHaveLength(3);
+    expect(scrolled).toEqual([]);
+
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowUp}");
+    const nearest = { block: "nearest" };
+    expect(scrolled).toEqual([
+      [options[0]?.id, nearest],
+      [options[1]?.id, nearest],
+      [options[0]?.id, nearest],
+    ]);
+  });
+
   it("closes the list on Escape without selecting", async () => {
     mockOffers();
     const onChange = vi.fn();
