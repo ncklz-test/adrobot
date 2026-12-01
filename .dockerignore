@@ -1,0 +1,16 @@
+# Allowlist: the image needs only these. Everything else (.venv, .env, node_modules, local
+# notes, the local database) stays out.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src/
+!alembic.ini
+!migrations/
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/src/
+**/__pycache__
