@@ -2,7 +2,7 @@
 
 IDs of campaigns, streams and offers are Keitaro's own IDs. A ``StreamOffer`` row is our copy of
 one offer inside a stream: its current (edited) state, the state last published to Keitaro, and
-what the share rebalancer needs (spec 001 rules 14-23).
+what the share rebalancer needs.
 """
 
 from datetime import datetime
@@ -94,7 +94,7 @@ class StreamOffer(Base):
       Keitaro; ``NULL`` means the link was added after the last publication.
     - ``kt_state``: the link state in Keitaro (``active``/``disabled``), sent back unchanged.
     - ``activated_seq``: grows on every add or bring back; the largest value is the offer
-      activated last, which gets the rounding remainder first (rule 20).
+      activated last, which gets the rounding remainder first (see ``shares.rebalance``).
     """
 
     __tablename__ = "stream_offers"

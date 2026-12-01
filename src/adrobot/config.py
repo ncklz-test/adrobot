@@ -1,4 +1,4 @@
-"""Settings from environment variables and `.env` (spec 001 rules 1-6)."""
+"""Settings from environment variables and `.env`; an environment variable wins over `.env`."""
 
 from pathlib import Path
 

@@ -1,4 +1,4 @@
-"""Rule 20: share rebalancing (AC5)."""
+"""Share rebalancing."""
 
 from adrobot.shares import Slot, rebalance
 

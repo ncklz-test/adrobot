@@ -1,4 +1,4 @@
-"""Country codes for the geo field of the campaign form (spec 001 rule 7)."""
+"""Country codes for the geo field of the campaign form."""
 
 import re
 

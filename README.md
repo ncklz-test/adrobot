@@ -82,9 +82,15 @@ Keitaro, **View in KT** открывает кампанию в админке т
 ```sh
 uv sync                        # Python-зависимости из uv.lock, вместе с dev-инструментами
 npm --prefix frontend ci       # зависимости фронта ровно по frontend/package-lock.json
-cp .env.example .env           # затем заполнить KEITARO_URL, KEITARO_API_KEY и KEITARO_DOMAIN
+cp .env.example .env           # в PowerShell: Copy-Item .env.example .env
 uv run alembic upgrade head    # создать или обновить БД
 ```
+
+Файла `.env` в репозитории нет, его создаёт команда `cp` выше. В нём заполните `KEITARO_URL`
+(адрес трекера), `KEITARO_API_KEY` (ключ Admin API) и `KEITARO_DOMAIN` (имя домена в Keitaro для
+новых кампаний). `KEITARO_GROUP` и `KEITARO_SOURCE` в `.env.example` уже равны `FORTESTS`; поменяйте
+их, если группа кампаний и источник трафика в трекере называются иначе. Значения для работы без
+трекера приведены в разделе «Без трекера: фейковый Keitaro».
 
 ## Переменные окружения
 
@@ -129,9 +135,15 @@ uv run alembic revision --autogenerate -m "add campaign note"
 # проверить и поправить сгенерированный файл в migrations/versions/
 uv run alembic upgrade head
 uv run alembic check                                         # "No new upgrade operations detected."
+uv run pytest tests/test_migrations.py                       # сравнивает и CHECK-ограничения
 ```
 
-`tests/test_migrations.py` проверяет, что схема после всех миграций совпадает с моделями.
+`tests/test_migrations.py` применяет все миграции к пустой базе SQLite и сравнивает её схему с
+моделями в два шага. Сначала `compare_metadata` из Alembic, то же сравнение, что делают
+`--autogenerate` и `alembic check`: таблицы, колонки и их типы, индексы, уникальные ограничения и
+внешние ключи. Затем отдельно CHECK-ограничения каждой таблицы, по имени и тексту условия: Alembic
+их не сравнивает, поэтому `alembic check` расхождение в них не заметит, а этот тест заметит. Второй
+тест проверяет, что `alembic downgrade base` удаляет все таблицы.
 
 ## Запуск
 
@@ -154,7 +166,9 @@ uv run adrobot                     # фронт и API на http://127.0.0.1:800
 
 Бэкенд проверяет `frontend/dist/index.html` при старте: если фронт собран позже, бэкенд нужно
 перезапустить. Без собранного фронта на `/` ответ 404, а API работает. В обоих режимах FastAPI
-показывает документацию API на http://127.0.0.1:8000/docs.
+показывает документацию API на http://127.0.0.1:8000/docs. Кнопка **Try it out** там не шлёт
+`Content-Type` у POST без тела (Fetch, Remove, Bring back, Push, Cancel), и такие вызовы получают
+415; их удобнее отправлять через `curl` (см. «HTTP API бэкенда»).
 
 ### Docker
 
@@ -238,7 +252,7 @@ CI (`.github/workflows/ci.yml`) запускает два задания: бэк
 | `src/adrobot/editor.py` | часть 2: Fetch, Add, Remove, Bring back, Pin, Push, Cancel |
 | `src/adrobot/geo.py` | коды стран ISO 3166-1 alpha-2 |
 | `src/adrobot/errors.py` | ошибки, которые API превращает в 404, 409 и 422 |
-| `src/adrobot/api.py` | FastAPI-приложение: ручки `/api` и раздача собранного фронта |
+| `src/adrobot/api.py` | FastAPI-приложение: ручки `/api`, проверки `Host` и `Content-Type`, раздача собранного фронта |
 | `src/adrobot/__main__.py` | команда `adrobot`: uvicorn на `HOST:PORT` |
 | `migrations/` | Alembic: `env.py` и ревизии |
 | `tests/` | pytest; `fake_keitaro.py` это фейковый Keitaro |
@@ -249,6 +263,17 @@ CI (`.github/workflows/ci.yml`) запускает два задания: бэк
 ## HTTP API бэкенда
 
 JSON, префикс `/api`. Все ID это ID в Keitaro.
+
+Запросы к `/api` с методом, отличным от GET, HEAD и OPTIONS, должны нести заголовок
+`Content-Type: application/json`, даже без тела; иначе ответ 415 и в Keitaro ничего не уходит.
+Например, Push из командной строки:
+
+```sh
+curl -X POST -H "Content-Type: application/json" http://127.0.0.1:8000/api/streams/1172/push
+```
+
+Бэкенд отвечает только на запросы с заголовком `Host` `127.0.0.1`, `localhost` или `[::1]` (порт
+любой), в том числе для фронта и `/docs`; на любой другой `Host` ответ 400.
 
 | Метод и путь | Тело | Ответ |
 |---|---|---|
@@ -269,28 +294,49 @@ JSON, префикс `/api`. Все ID это ID в Keitaro.
 - `CampaignState = {"id", "name", "alias", "keitaro_admin_url", "streams": [StreamState]}`, где
   `keitaro_admin_url` это `{KEITARO_URL}/admin/#!/campaigns/{id}` или `null`, а потоки идут по позиции.
 - `StreamState = {"id", "name", "type", "position", "has_offers": bool, "dirty": bool, "offers": [OfferState]}`.
-- `OfferState = {"id", "name", "share": int, "pinned": bool, "status": "active" | "removed"}`, уже в
-  порядке строк редактора; к имени оффера, выключенного в Keitaro, добавлено ` (disabled)`.
+- `OfferState = {"id", "name", "share": int, "pinned": bool, "status": "active" | "removed",
+  "state": "active" | "disabled"}`, уже в порядке строк редактора. `state` это состояние связи
+  оффера с потоком в Keitaro: Fetch берёт его из Keitaro (у оффера, добавленного через Add, это
+  `active`), Push отправляет обратно без изменений. `name` это имя из справочника офферов (или
+  `Offer #<id>`, если оффера там нет) без пометок; строку с `"state": "disabled"` фронт помечает
+  `(disabled)`.
 
-Ошибки приходят как `{"detail": "текст"}`:
+Ошибки приходят как `{"detail": "текст"}`, кроме 400 и 422:
 
 | Код | Когда |
 |---|---|
+| 400 | заголовок `Host` не `127.0.0.1`, `localhost` или `[::1]`; тело не JSON, а текст `Invalid host header` |
+| 403 | запрос к `/api`, который браузер пометил как межсайтовый (`Sec-Fetch-Site: cross-site`): `{"detail": "Cross-site requests are not allowed"}` |
 | 404 | кампании нет в БД, неизвестный поток или оффера нет в потоке |
 | 409 | действие редактора невозможно: оффер уже активен, уже удалён или не удалён, закрепление удалённого, Push без изменений, без активных офферов или с суммой долей не 100, поток без офферов |
+| 415 | запрос к `/api` с методом, отличным от GET, HEAD и OPTIONS, без `Content-Type: application/json`: `{"detail": "Content-Type must be application/json"}` |
 | 422 | неверные поля; формат FastAPI: `{"detail": [{"type", "loc": ["body", "<поле>"], "msg"}]}` |
 | 502 | ошибка Keitaro с его текстом, трекер недоступен (таймаут 15 с), домен, группа или источник не найдены по имени |
 | 503 | `KEITARO_URL` или `KEITARO_API_KEY` не заданы |
 
 ## Ограничения
 
-- Нет авторизации: это локальный инструмент, бэкенд по умолчанию слушает только `127.0.0.1`. Не
-  открывайте его в сеть.
+- Нет авторизации: это локальный инструмент, бэкенд по умолчанию слушает только `127.0.0.1`.
+  Одного этого мало: запросы на `127.0.0.1` шлёт браузер пользователя, а значит, их может
+  отправить и любая открытая в нём страница. Поэтому бэкенд делает три проверки:
+  - запрос к `/api` с методом, отличным от GET, HEAD и OPTIONS, без
+    `Content-Type: application/json` получает 415 (против CSRF). Чужая страница может отправить
+    такой JSON-запрос только после CORS preflight, а бэкенд preflight не одобряет: CORS в нём не
+    настроен;
+  - запрос к `/api`, который браузер пометил `Sec-Fetch-Site: cross-site`, получает 403: иначе
+    даже `<img src=".../api/campaigns">` на чужой странице вызывал бы `GET /campaigns` в Keitaro;
+  - запрос с `Host`, отличным от `127.0.0.1`, `localhost` и `[::1]`, получает 400 (против DNS
+    rebinding). Поэтому открывайте приложение по `127.0.0.1` или `localhost`, в том числе из
+    Docker: по IP машины в сети или другому имени будет 400.
+
+  Это не замена авторизации: API может вызвать любая программа на этой машине. Не открывайте
+  бэкенд в сеть.
 - Нет статистики и трендов по офферам, ручного ввода доли числом, редактирования лендингов, фильтров
   и других настроек потоков, удаления кампаний.
 - Справочник офферов кешируется в БД и перезапрашивается из Keitaro не чаще раза в 60 с, поэтому
   новый оффер может появиться в поиске с задержкой до минуты. Add и создание кампании с оффером,
-  которого нет в кеше, перезапрашивают справочник сразу.
+  которого нет в кеше, перезапрашивают справочник сразу. Если запрос справочника упал, следующие
+  10 с бэкенд отвечает той же ошибкой, не обращаясь к Keitaro.
 - Push возможен только когда доли активных офферов в сумме дают 100. После Fetch доли берутся из
   Keitaro как есть; если там сумма не 100, Push отказывает, пока пересчёт после Add, Remove или
   Bring back не даст в сумме 100.

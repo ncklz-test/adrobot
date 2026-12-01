@@ -1,4 +1,5 @@
-"""The fake Keitaro behaves like the emulator described in docs/research/keitaro-api.md."""
+"""The fake Keitaro answers like the assignment's emulator: 401 on a wrong key, 406 on invalid
+data, PUT replacing a stream's offers, DELETE archiving a campaign; its seed and request log."""
 
 import re
 from collections.abc import Iterator

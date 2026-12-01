@@ -1,7 +1,7 @@
-"""Part 2: the campaign editor (spec 001 rules 12-24).
+"""Part 2: the campaign editor: Fetch, Add, Remove, Bring back, Pin, Push and Cancel.
 
 Operations change the session and flush; the caller commits. Each returns the stream (or the
-campaign) so the API can answer with its full state (rule 24).
+campaign) so the API can answer with its full state.
 """
 
 from datetime import datetime
@@ -23,12 +23,15 @@ LANDINGS = "landings"
 
 
 def has_offers(stream: Stream) -> bool:
-    """Rule 14: a ``landings`` stream that has offer links (fetched from Keitaro or added)."""
+    """A ``landings`` stream that has offer links (fetched from Keitaro or added)."""
     return stream.schema == LANDINGS and bool(stream.links)
 
 
 def is_dirty(stream: Stream) -> bool:
-    """Rule 21: some link's status or share differs from what was last published."""
+    """Some link's status or share differs from what was last published.
+
+    A link added since the last publication has no published values, so it always differs.
+    """
     return any(
         (link.status, link.share) != (link.published_status, link.published_share)
         for link in stream.links
@@ -36,7 +39,7 @@ def is_dirty(stream: Stream) -> bool:
 
 
 def sorted_links(stream: Stream) -> list[StreamOffer]:
-    """Rule 15: active by share (descending) then offer ID; removed ones last, by offer ID."""
+    """Editor row order: active by share (descending) then offer ID; removed last, by offer ID."""
     return sorted(
         stream.links,
         key=lambda link: (link.status != ACTIVE, -link.share, link.offer_id),
@@ -94,7 +97,7 @@ def get_campaign(session: Session, campaign_id: int) -> Campaign:
 def fetch_campaign(
     session: Session, client: KeitaroClient, campaign_id: int, now: datetime
 ) -> Campaign:
-    """Rule 14: make the database match the campaign's streams in Keitaro.
+    """Fetch streams from KT: make the database match the campaign's streams in Keitaro.
 
     Offer shares and link states are taken as they are in Keitaro (no rebalancing), offers gone
     from Keitaro become removed, unpublished edits are dropped, pins stay, and streams gone from
@@ -214,7 +217,7 @@ def _link(stream: Stream, offer_id: int) -> StreamOffer:
 
 
 def _rebalance(stream: Stream) -> None:
-    """Rule 20 over the stream's active links (``disabled`` ones in Keitaro count as active)."""
+    """``rebalance`` over the stream's active links (``disabled`` ones in Keitaro count too)."""
     active = [link for link in stream.links if link.status == ACTIVE]
     shares = rebalance(
         Slot(key=link.offer_id, share=link.share, pinned=link.pinned, order=link.activated_seq)
@@ -231,7 +234,7 @@ def add_offer(
     offer_id: int,
     now: datetime,
 ) -> Stream:
-    """Rule 16: add an offer as active; a removed one is brought back instead."""
+    """Add: add an offer as active; a removed one is brought back instead."""
     stream = _offers_stream(session, stream_id)
     existing = next((link for link in stream.links if link.offer_id == offer_id), None)
     if existing is not None:
@@ -258,7 +261,7 @@ def add_offer(
 
 
 def remove_offer(session: Session, stream_id: int, offer_id: int) -> Stream:
-    """Rule 17: the offer becomes removed with share 0 and no pin; the rest are rebalanced."""
+    """Remove: the offer becomes removed with share 0 and no pin; the rest are rebalanced."""
     stream = get_stream(session, stream_id)
     link = _link(stream, offer_id)
     if link.status != ACTIVE:
@@ -272,7 +275,7 @@ def remove_offer(session: Session, stream_id: int, offer_id: int) -> Stream:
 
 
 def restore_offer(session: Session, stream_id: int, offer_id: int) -> Stream:
-    """Rule 18: a removed offer becomes active again; shares are rebalanced."""
+    """Bring back: a removed offer becomes active again; shares are rebalanced."""
     stream = get_stream(session, stream_id)
     link = _link(stream, offer_id)
     if link.status != REMOVED:
@@ -289,7 +292,7 @@ def _bring_back(session: Session, stream: Stream, link: StreamOffer) -> Stream:
 
 
 def pin_offer(session: Session, stream_id: int, offer_id: int, pinned: bool) -> Stream:
-    """Rule 19: pin or unpin an active offer; shares and the dirty flag do not change."""
+    """Pin: pin or unpin an active offer; shares and the dirty flag do not change."""
     stream = get_stream(session, stream_id)
     link = _link(stream, offer_id)
     if link.status != ACTIVE:
@@ -300,7 +303,7 @@ def pin_offer(session: Session, stream_id: int, offer_id: int, pinned: bool) -> 
 
 
 def push_stream(session: Session, client: KeitaroClient, stream_id: int) -> Stream:
-    """Rule 22: replace the stream's offers in Keitaro with its active offers."""
+    """Push to KT: replace the stream's offers in Keitaro with its active offers."""
     stream = _offers_stream(session, stream_id)
     if not is_dirty(stream):
         raise ConflictError("Nothing to push: the stream has no unpublished changes")
@@ -327,7 +330,7 @@ def push_stream(session: Session, client: KeitaroClient, stream_id: int) -> Stre
 
 
 def cancel_stream(session: Session, stream_id: int) -> Stream:
-    """Rule 23: drop links added since the last publication, restore the rest. Pins stay,
+    """Cancel: drop links added since the last publication, restore the rest. Pins stay,
     except that a link going back to removed loses its pin (only active offers are pinned)."""
     stream = get_stream(session, stream_id)
     for link in list(stream.links):

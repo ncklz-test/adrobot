@@ -1,4 +1,4 @@
-"""Part 1: create a campaign from a name, a geo list and an offer (spec 001 rules 7-11)."""
+"""Part 1: create a Keitaro campaign and its two streams from a name, a geo list and an offer."""
 
 import re
 from collections.abc import Callable
@@ -176,7 +176,7 @@ def _stream(response: JSONObject, sent: JSONObject) -> Stream:
 
 
 def _undo_campaign(client: KeitaroClient, campaign_id: int, cause: KeitaroError) -> KeitaroError:
-    """Rule 9: delete the half-made campaign; say so, or name it when that fails too."""
+    """A stream failed: delete the half-made campaign; say so, or name it when that fails too."""
     try:
         client.delete_campaign(campaign_id)
     except KeitaroError as exc:
@@ -194,7 +194,7 @@ def _undo_campaign(client: KeitaroClient, campaign_id: int, cause: KeitaroError)
 
 
 def _campaign_url(created: JSONObject, domain: JSONObject) -> str | None:
-    """Rule 10: ``domain`` from the response (with scheme) + ``/`` + alias."""
+    """The campaign link: ``domain`` from the response (with scheme) + ``/`` + alias."""
     alias = created.get("alias")
     if not isinstance(alias, str) or not alias:
         return None

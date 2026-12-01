@@ -1,4 +1,4 @@
-"""Share rebalancing (spec 001 rule 20) as a pure function."""
+"""Share rebalancing after Add, Remove and Bring back, as a pure function."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass

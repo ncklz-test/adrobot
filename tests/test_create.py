@@ -1,4 +1,4 @@
-"""Part 1, rules 7-11: creating a campaign (AC2, AC3)."""
+"""Part 1: creating a campaign, its validation and its failures."""
 
 import re
 from typing import Any

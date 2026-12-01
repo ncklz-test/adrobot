@@ -1,7 +1,8 @@
 """In-memory fake of the Keitaro Admin API v1, shaped after the assignment's emulator.
 
-Implements only the endpoints adrobot uses (spec 001 rule 6a). Every request is recorded so
-tests can assert payloads and call counts, and ``fail_next`` makes the next matching call fail.
+Implements only the endpoints adrobot uses (listed in ``adrobot.keitaro``). Every request is
+recorded so tests can assert payloads and call counts, and ``fail_next`` makes the next matching
+call fail.
 
 Run it on its own for local demos::
 
