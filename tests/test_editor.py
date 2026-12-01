@@ -1,4 +1,4 @@
-"""Rules 15-24: Add, Remove, Bring back, Pin, Push and Cancel (AC6)."""
+"""Part 2: Add, Remove, Bring back, Pin, Push and Cancel, and when a stream is unpublished."""
 
 from pathlib import Path
 from typing import Any
@@ -44,7 +44,7 @@ def pins(state: dict[str, Any]) -> dict[int, bool]:
     return {o["id"]: o["pinned"] for o in state["offers"]}
 
 
-# --- Add (rule 16) ---------------------------------------------------------------------------
+# --- Add -------------------------------------------------------------------------------------
 
 
 def test_ac6_add_makes_25_x_4_and_the_stream_dirty(fetched: TestClient, kt: FakeKeitaro) -> None:
@@ -91,7 +91,7 @@ def test_rule24_unknown_stream_is_404(fetched: TestClient) -> None:
     assert fetched.post("/api/streams/4242/cancel").status_code == 404
 
 
-# --- Remove and Bring back (rules 17, 18) ----------------------------------------------------
+# --- Remove and Bring back -------------------------------------------------------------------
 
 
 def test_ac6_remove_zeroes_the_share_and_rebalances_the_rest(fetched: TestClient) -> None:
@@ -123,7 +123,7 @@ def test_rule18_bring_back_of_an_active_offer_is_409(fetched: TestClient) -> Non
     assert post(fetched, "/offers/18001/restore").status_code == 409
 
 
-# --- Pin (rules 19, 20) ----------------------------------------------------------------------
+# --- Pin and share rebalancing ---------------------------------------------------------------
 
 
 def test_ac6_pin_keeps_shares_and_does_not_make_the_stream_dirty(fetched: TestClient) -> None:
@@ -152,7 +152,7 @@ def test_rule20_video_flow_pinned_25_then_38_37_25(fetched: TestClient) -> None:
     ]
 
 
-# --- Push (rule 22) --------------------------------------------------------------------------
+# --- Push ------------------------------------------------------------------------------------
 
 
 def test_ac6_push_sends_only_active_offers_and_publishes(
@@ -246,6 +246,33 @@ def test_ac6_push_with_shares_not_summing_to_100_is_409_without_calling_keitaro(
     assert kt.requests == []
 
 
+def test_ac6_push_with_shares_summing_below_100_is_409_without_calling_keitaro(
+    client: TestClient, kt: FakeKeitaro
+) -> None:
+    kt.update_stream(
+        STREAM,
+        {
+            "offers": [
+                {"offer_id": 18001, "share": 50, "state": "active"},
+                {"offer_id": 18002, "share": 40, "state": "active"},
+                {"offer_id": 18003, "share": 10, "state": "active"},
+            ]
+        },
+    )
+    client.post(f"/api/campaigns/{CAMPAIGN}/fetch")
+    ok(client, "/offers/18001/pin", {"pinned": True})
+    ok(client, "/offers/18002/pin", {"pinned": True})
+    state = ok(client, "/offers/18003/remove")
+    assert rows(state) == [(18001, 50, "active"), (18002, 40, "active"), (18003, 0, "removed")]
+    kt.requests.clear()
+
+    response = post(client, "/push")
+
+    assert response.status_code == 409
+    assert "sum to 90%" in response.json()["detail"]
+    assert kt.requests == []
+
+
 def test_rule22_failed_push_is_502_and_keeps_the_stream_dirty(
     fetched: TestClient, kt: FakeKeitaro
 ) -> None:
@@ -258,7 +285,7 @@ def test_rule22_failed_push_is_502_and_keeps_the_stream_dirty(
     assert state["dirty"] is True
 
 
-# --- Cancel (rule 23) ------------------------------------------------------------------------
+# --- Cancel ----------------------------------------------------------------------------------
 
 
 def test_ac6_cancel_drops_unpublished_links_and_restores_the_rest(
@@ -296,4 +323,29 @@ def test_rule21_dirty_follows_status_and_share_changes(fetched: TestClient) -> N
     assert ok(fetched, "/offers/18003/remove")["dirty"] is True
     assert ok(fetched, "/offers/18003/restore")["dirty"] is True  # 18003 now has 34%
     assert ok(fetched, "/offers", {"offer_id": NEW})["dirty"] is True
-    assert ok(fetched, f"/offers/{NEW}/remove")["dirty"] is True  # an unpublished link
+    assert ok(fetched, f"/offers/{NEW}/remove")["dirty"] is True  # 18003 still has 34%
+
+
+def test_rule21_a_never_published_removed_link_alone_keeps_the_stream_dirty(
+    client: TestClient, kt: FakeKeitaro
+) -> None:
+    kt.update_stream(
+        STREAM,
+        {
+            "offers": [
+                {"offer_id": 18001, "share": 50, "state": "active"},
+                {"offer_id": 18002, "share": 50, "state": "active"},
+            ]
+        },
+    )
+    client.post(f"/api/campaigns/{CAMPAIGN}/fetch")
+    state = ok(client, "/offers", {"offer_id": NEW})
+    assert rows(state) == [(NEW, 34, "active"), (18001, 33, "active"), (18002, 33, "active")]
+
+    state = ok(client, f"/offers/{NEW}/remove")
+
+    assert rows(state) == [(18001, 50, "active"), (18002, 50, "active"), (NEW, 0, "removed")]
+    assert state["dirty"] is True  # the published offers are back to 50/50; NEW never was
+    state = ok(client, "/cancel")
+    assert rows(state) == [(18001, 50, "active"), (18002, 50, "active")]
+    assert state["dirty"] is False

@@ -1,4 +1,4 @@
-"""Rules 1-6 (settings) and rule 7 (geo parsing)."""
+"""Settings from the environment and parsing of the geo field."""
 
 from pathlib import Path
 
@@ -6,6 +6,25 @@ import pytest
 
 from adrobot.config import Settings
 from adrobot.geo import COUNTRY_CODES, parse_geo
+
+ENV_NAMES = (
+    "KEITARO_URL",
+    "KEITARO_API_KEY",
+    "KEITARO_DOMAIN",
+    "KEITARO_GROUP",
+    "KEITARO_SOURCE",
+    "DATABASE_URL",
+    "HOST",
+    "PORT",
+    "FRONTEND_DIST",
+)
+
+
+@pytest.fixture(autouse=True)
+def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Settings read the process environment too: start every test without adrobot's variables."""
+    for name in ENV_NAMES:
+        monkeypatch.delenv(name, raising=False)
 
 
 def settings(**values: object) -> Settings:
@@ -31,9 +50,7 @@ def test_rule1_keitaro_url_tail_is_cut(raw: str) -> None:
     assert s.keitaro_admin_url == "https://tracker.example.com/admin"
 
 
-def test_rule4_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("DATABASE_URL", "HOST", "PORT", "FRONTEND_DIST"):
-        monkeypatch.delenv(name, raising=False)
+def test_rule4_defaults() -> None:
     s = settings()
     assert s.database_url == "sqlite:///./adrobot.db"
     assert s.host == "127.0.0.1"

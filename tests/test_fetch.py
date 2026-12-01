@@ -1,4 +1,4 @@
-"""Rules 12-14: the campaign list and Fetch streams from KT (AC4)."""
+"""The campaign list and Fetch streams from KT."""
 
 from typing import Any
 
@@ -159,6 +159,27 @@ def test_rule14_shares_are_not_recalculated(client: TestClient, kt: FakeKeitaro)
     set_kt_offers(kt, (18001, 50), (18002, 40))
     state = fetch(client)
     assert offers(state) == [(18001, 50, "active"), (18002, 40, "active")]
+
+
+def test_rule15_tied_shares_are_ordered_by_offer_id(client: TestClient, kt: FakeKeitaro) -> None:
+    set_kt_offers(kt, (18003, 50), (18001, 50))
+    state = fetch(client)
+    assert offers(state) == [(18001, 50, "active"), (18003, 50, "active")]
+    assert offers(client.get(f"/api/campaigns/{CAMPAIGN}").json()) == offers(state)
+
+
+def test_rule15_removed_offers_come_after_active_ones_at_0_percent(
+    client: TestClient, kt: FakeKeitaro
+) -> None:
+    fetch(client)
+    set_kt_offers(kt, (18002, 50), (18003, 50), (18010, 0))
+    state = fetch(client)
+    assert offers(state) == [
+        (18002, 50, "active"),
+        (18003, 50, "active"),
+        (18010, 0, "active"),
+        (18001, 0, "removed"),
+    ]
 
 
 def test_rule14_pins_are_kept(client: TestClient, kt: FakeKeitaro) -> None:
