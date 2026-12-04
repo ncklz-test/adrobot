@@ -170,7 +170,6 @@ class FakeKeitaro:
             for n, seed in enumerate(_OFFER_SEED)
         }
         self.campaigns: dict[int, dict[str, Any]] = {}
-        self.archived: set[int] = set()
         self.streams: dict[int, dict[str, Any]] = {}
         self._seed_campaign()
 
@@ -252,9 +251,9 @@ class FakeKeitaro:
             }
         )
 
-    def live_campaign(self, campaign_id: int) -> dict[str, Any]:
+    def find_campaign(self, campaign_id: int) -> dict[str, Any]:
         campaign = self.campaigns.get(campaign_id)
-        if campaign is None or campaign_id in self.archived:
+        if campaign is None:
             raise FakeError(404, "Campaign not found")
         return campaign
 
@@ -308,11 +307,11 @@ class FakeKeitaro:
         return campaign
 
     def create_stream(self, payload: dict[str, Any]) -> dict[str, Any]:
-        for field in ("campaign_id", "name", "type", "schema", "action_type"):
+        for field in ("campaign_id", "name"):  # the stand requires only these two
             if payload.get(field) in (None, ""):
                 raise FakeError(406, f"{field}: field required")
         campaign_id = payload["campaign_id"]
-        if campaign_id not in self.campaigns or campaign_id in self.archived:
+        if campaign_id not in self.campaigns:
             raise FakeError(406, f"campaign_id: campaign {campaign_id} does not exist")
         stream_id = next(self._stream_ids)
         stream = {
@@ -325,7 +324,7 @@ class FakeKeitaro:
             "type": "regular",
             "action_options": None,
             "comments": None,
-            "action_type": payload["action_type"],
+            "action_type": "http",
             "action_payload": None,
             "schema": "landings",
             "collect_clicks": True,
@@ -468,7 +467,7 @@ def create_fake_keitaro(kt: FakeKeitaro | None = None) -> FastAPI:
 
     @router.get("/campaigns")
     async def list_campaigns() -> list[dict[str, Any]]:
-        return [c for cid, c in kt.campaigns.items() if cid not in kt.archived]
+        return list(kt.campaigns.values())
 
     @router.post("/campaigns")
     async def create_campaign(payload: Annotated[dict[str, Any], Body()]) -> dict[str, Any]:
@@ -476,17 +475,20 @@ def create_fake_keitaro(kt: FakeKeitaro | None = None) -> FastAPI:
 
     @router.get("/campaigns/{campaign_id}")
     async def get_campaign(campaign_id: int) -> dict[str, Any]:
-        return kt.live_campaign(campaign_id)
+        return kt.find_campaign(campaign_id)
 
     @router.delete("/campaigns/{campaign_id}")
     async def delete_campaign(campaign_id: int) -> dict[str, Any]:
-        campaign = kt.live_campaign(campaign_id)
-        kt.archived.add(campaign_id)
+        # The stand deletes the campaign together with its streams; there is no archive.
+        campaign = kt.find_campaign(campaign_id)
+        del kt.campaigns[campaign_id]
+        for stream in kt.campaign_streams(campaign_id):
+            del kt.streams[stream["id"]]
         return campaign
 
     @router.get("/campaigns/{campaign_id}/streams")
     async def list_streams(campaign_id: int) -> list[dict[str, Any]]:
-        kt.live_campaign(campaign_id)
+        kt.find_campaign(campaign_id)
         return kt.campaign_streams(campaign_id)
 
     @router.post("/streams")

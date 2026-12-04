@@ -200,6 +200,50 @@ def test_rule22_push_sends_the_keitaro_link_state_back(client: TestClient, kt: F
     }
 
 
+def test_ac6_stream_made_by_the_stands_example_is_edited_and_pushed(
+    client: TestClient, kt: FakeKeitaro
+) -> None:
+    # Both streams exactly as the test stand's curl examples create them by hand:
+    # a "default" offers stream, no position and no action_type.
+    campaign_id = kt.create_campaign({"name": "Made by hand"})["id"]
+    kt.create_stream(
+        {
+            "campaign_id": campaign_id,
+            "name": "Geo GM",
+            "type": "regular",
+            "schema": "redirect",
+            "action_type": "http",
+            "action_payload": "https://google.com",
+            "filters": [{"name": "country", "mode": "accept", "payload": ["GM"]}],
+        }
+    )
+    stream_id = kt.create_stream(
+        {
+            "campaign_id": campaign_id,
+            "name": "Офферы",
+            "type": "default",
+            "schema": "landings",
+            "offers": [{"offer_id": 18001, "share": 100, "state": "active"}],
+        }
+    )["id"]
+
+    fetched = client.post(f"/api/campaigns/{campaign_id}/fetch").json()
+    [offers_stream] = [s for s in fetched["streams"] if s["id"] == stream_id]
+    assert offers_stream["type"] == "default"
+    assert rows(offers_stream) == [(18001, 100, "active")]
+
+    client.post(f"/api/streams/{stream_id}/offers", json={"offer_id": NEW})
+    response = client.post(f"/api/streams/{stream_id}/push")
+
+    assert response.status_code == 200, response.text
+    assert kt.calls("PUT")[0].json == {
+        "offers": [
+            {"offer_id": 18001, "share": 50, "state": "active"},
+            {"offer_id": NEW, "share": 50, "state": "active"},
+        ]
+    }
+
+
 def test_ac6_push_without_changes_is_409_without_calling_keitaro(
     fetched: TestClient, kt: FakeKeitaro
 ) -> None:

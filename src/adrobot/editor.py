@@ -77,7 +77,9 @@ def campaign_state(campaign: Campaign, admin_url: str | None) -> dict[str, Any]:
         "id": campaign.id,
         "name": campaign.name,
         "alias": campaign.alias,
-        "keitaro_admin_url": f"{admin_url}/#!/campaigns/{campaign.id}" if admin_url else None,
+        "keitaro_admin_url": (
+            f"{admin_url}/#!/campaign.editor/{campaign.id}" if admin_url else None
+        ),
         "streams": [stream_state(stream) for stream in streams],
     }
 

@@ -111,7 +111,7 @@ def test_rule10_create_returns_the_link_and_stores_both_streams_as_published(
         "id": body["id"],
         "name": "My campaign",
         "alias": alias,
-        "keitaro_admin_url": f"http://kt-fake.test/admin/#!/campaigns/{body['id']}",
+        "keitaro_admin_url": f"http://kt-fake.test/admin/#!/campaign.editor/{body['id']}",
         "streams": body["streams"],
     }
 
@@ -137,6 +137,28 @@ def test_rule3_domain_is_matched_without_scheme_slash_and_case(
     client = make_client(keitaro_domain="HTTPS://KT-Fake.test/")
     assert create(client).status_code == 201
     assert kt.calls("POST", "/campaigns")[0].json["domain_id"] == DOMAIN_ID
+
+
+@pytest.mark.parametrize(
+    ("setting", "value", "field", "expected"),
+    [
+        ("keitaro_domain", f" {DOMAIN_ID} ", "domain_id", DOMAIN_ID),
+        ("keitaro_group", str(GROUP_ID), "group_id", GROUP_ID),
+        ("keitaro_source", str(SOURCE_ID), "traffic_source_id", SOURCE_ID),
+    ],
+)
+def test_rule3_setting_can_be_an_id(
+    make_client: AppFactory,
+    kt: FakeKeitaro,
+    setting: str,
+    value: str,
+    field: str,
+    expected: int,
+) -> None:
+    # The test stand names its domain only by ID (1813).
+    client = make_client(**{setting: value})
+    assert create(client).status_code == 201
+    assert kt.calls("POST", "/campaigns")[0].json[field] == expected
 
 
 def test_rule6c_create_uses_the_cached_catalog(client: TestClient, kt: FakeKeitaro) -> None:
@@ -241,6 +263,7 @@ def test_rule3_empty_name_setting_is_502_without_calling_keitaro(
 def test_ac3_stream_failure_deletes_the_campaign(
     client: TestClient, kt: FakeKeitaro, streams_created: int
 ) -> None:
+    campaign_id = max(kt.campaigns) + 1  # the campaign this request creates
     kt.fail_next("POST", "/streams", status=500, error="stream boom", after=streams_created)
 
     response = create(client)
@@ -248,9 +271,9 @@ def test_ac3_stream_failure_deletes_the_campaign(
     assert response.status_code == 502
     assert len(kt.calls("POST", "/streams")) == streams_created + 1
     [deleted] = kt.calls("DELETE")
-    campaign_id = max(kt.campaigns)  # the campaign this request created
     assert deleted.path == f"/campaigns/{campaign_id}"
-    assert campaign_id in kt.archived
+    assert campaign_id not in kt.campaigns
+    assert kt.campaign_streams(campaign_id) == []
     detail = response.json()["detail"]
     assert "stream boom" in detail
     assert f"Campaign {campaign_id} was deleted in Keitaro" in detail
@@ -271,7 +294,7 @@ def test_rule9_failed_delete_names_the_campaign_left_behind(
     assert "schema: bad" in detail
     assert "delete boom" in detail
     assert f"campaign {next_id} is left in Keitaro" in detail
-    assert next_id not in kt.archived
+    assert next_id in kt.campaigns
 
 
 def test_rule11_keitaro_error_on_campaign_create_is_502_with_its_text(

@@ -61,7 +61,7 @@ def test_ac4_fetch_lays_out_streams_as_in_keitaro(client: TestClient, kt: FakeKe
         "id": CAMPAIGN,
         "name": "campaign 2",
         "alias": "5f3a9c21",
-        "keitaro_admin_url": f"http://kt-fake.test/admin/#!/campaigns/{CAMPAIGN}",
+        "keitaro_admin_url": f"http://kt-fake.test/admin/#!/campaign.editor/{CAMPAIGN}",
         "streams": [
             {
                 "id": GEO_STREAM,

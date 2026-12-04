@@ -46,7 +46,7 @@ const CAMPAIGN: CampaignState = {
   id: 647,
   name: "Spring push",
   alias: "364899be",
-  keitaro_admin_url: "https://kt.example.test/admin/#!/campaigns/647",
+  keitaro_admin_url: "https://kt.example.test/admin/#!/campaign.editor/647",
   streams: [GEO_STREAM, OFFERS_STREAM],
 };
 

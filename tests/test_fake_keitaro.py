@@ -1,5 +1,6 @@
 """The fake Keitaro answers like the assignment's emulator: 401 on a wrong key, 406 on invalid
-data, PUT replacing a stream's offers, DELETE archiving a campaign; its seed and request log."""
+data, PUT replacing a stream's offers, DELETE removing a campaign with its streams; its seed and
+request log."""
 
 import re
 from collections.abc import Iterator
@@ -82,13 +83,21 @@ def test_bad_offer_links_are_406(api: TestClient, offer: Any, error: str) -> Non
     assert response.json() == {"error": error}
 
 
-def test_deleted_campaign_is_archived(api: TestClient) -> None:
+def test_deleted_campaign_is_gone_with_its_streams(api: TestClient) -> None:
     assert call(api, "DELETE", f"/campaigns/{SEED_CAMPAIGN_ID}").status_code == 200
     assert call(api, "GET", f"/campaigns/{SEED_CAMPAIGN_ID}").json() == {
         "error": "Campaign not found"
     }
     assert call(api, "GET", f"/campaigns/{SEED_CAMPAIGN_ID}/streams").status_code == 404
     assert call(api, "GET", "/campaigns").json() == []
+    assert call(api, "PUT", "/streams/1172", {"offers": []}).status_code == 404
+
+
+def test_stream_needs_only_campaign_id_and_name(api: TestClient) -> None:
+    body = {"campaign_id": SEED_CAMPAIGN_ID, "name": "Bare"}
+    response = call(api, "POST", "/streams", body)
+    assert response.status_code == 200, response.text
+    assert response.json()["name"] == "Bare"
 
 
 def test_requests_are_recorded_and_faults_fire_once(api: TestClient, kt: FakeKeitaro) -> None:

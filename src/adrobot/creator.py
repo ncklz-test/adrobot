@@ -39,7 +39,7 @@ def create_campaign(
 ) -> Created:
     """Create the campaign and its two streams in Keitaro, then store them as published.
 
-    If a stream cannot be created, the campaign is deleted (archived) in Keitaro again.
+    If a stream cannot be created, the campaign is deleted in Keitaro again.
     The caller commits the session.
     """
     name, codes = _validate(name, geo)
@@ -51,7 +51,7 @@ def create_campaign(
     for variable, value in names.items():
         if not value:
             raise KeitaroError(
-                None, f"{variable} is empty; set it to a name that exists in Keitaro"
+                None, f"{variable} is empty; set it to a name or an ID that exists in Keitaro"
             )
     if catalog.find_active(session, client, offer_id, now) is None:
         raise FieldError({"offer_id": f"Offer {offer_id} is not an active offer in Keitaro"})
@@ -143,7 +143,7 @@ def _validate(name: str, geo: str) -> tuple[str, list[str]]:
 
 
 def _host(value: str) -> str:
-    """A domain without scheme, slashes and case: ``https://In.posdk.xyz/`` -> ``in.posdk.xyz``."""
+    """A domain without scheme, slashes and case: ``https://A.example/`` -> ``a.example``."""
     return _SCHEME.sub("", value.strip().lower()).strip("/")
 
 
@@ -153,10 +153,13 @@ def _find(
     wanted: str,
     normalise: Callable[[str], str] = str,
 ) -> JSONObject:
-    """The first item whose ``name`` matches ``wanted`` (after ``normalise``) and has an ID."""
+    """The first item with an ID whose ID equals ``wanted`` or whose ``name`` matches it
+    (after ``normalise``). The test stand names its domain only by ID."""
     for item in items:
-        name = normalise(str(item.get("name", "")))
-        if isinstance(item.get("id"), int) and name == normalise(wanted):
+        item_id = item.get("id")
+        if not isinstance(item_id, int):
+            continue
+        if str(item_id) == wanted or normalise(str(item.get("name", ""))) == normalise(wanted):
             return item
     raise KeitaroError(None, f"{variable} '{wanted}' was not found in Keitaro")
 
