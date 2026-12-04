@@ -47,7 +47,7 @@ def pins(state: dict[str, Any]) -> dict[int, bool]:
 # --- Add -------------------------------------------------------------------------------------
 
 
-def test_ac6_add_makes_25_x_4_and_the_stream_dirty(fetched: TestClient, kt: FakeKeitaro) -> None:
+def test_add_makes_25_x_4_and_the_stream_dirty(fetched: TestClient, kt: FakeKeitaro) -> None:
     state = ok(fetched, "/offers", {"offer_id": NEW})
     assert rows(state) == [
         (18001, 25, "active"),
@@ -60,32 +60,32 @@ def test_ac6_add_makes_25_x_4_and_the_stream_dirty(fetched: TestClient, kt: Fake
     assert kt.calls("PUT") == []
 
 
-def test_rule16_add_of_an_active_offer_is_409(fetched: TestClient) -> None:
+def test_add_of_an_active_offer_is_409(fetched: TestClient) -> None:
     response = post(fetched, "/offers", {"offer_id": 18001})
     assert response.status_code == 409
     assert "already active" in response.json()["detail"]
 
 
-def test_rule16_add_of_a_removed_offer_brings_it_back(fetched: TestClient) -> None:
+def test_add_of_a_removed_offer_brings_it_back(fetched: TestClient) -> None:
     ok(fetched, "/offers/18002/remove")
     state = ok(fetched, "/offers", {"offer_id": 18002})
     assert rows(state) == [(18002, 34, "active"), (18001, 33, "active"), (18003, 33, "active")]
     assert state["dirty"] is True  # 18002 is back with 34% instead of the published 33%
 
 
-def test_rule16_add_of_an_unknown_offer_is_422(fetched: TestClient, kt: FakeKeitaro) -> None:
+def test_add_of_an_unknown_offer_is_422(fetched: TestClient, kt: FakeKeitaro) -> None:
     response = post(fetched, "/offers", {"offer_id": 99999})
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"] == ["body", "offer_id"]
     assert [(c.method, c.path) for c in kt.requests] == [("GET", "/offers")]
 
 
-def test_rule16_add_to_a_stream_without_offers_is_409(fetched: TestClient) -> None:
+def test_add_to_a_stream_without_offers_is_409(fetched: TestClient) -> None:
     response = fetched.post(f"/api/streams/{GEO_STREAM}/offers", json={"offer_id": NEW})
     assert response.status_code == 409
 
 
-def test_rule24_unknown_stream_is_404(fetched: TestClient) -> None:
+def test_unknown_stream_is_404(fetched: TestClient) -> None:
     assert fetched.post("/api/streams/4242/offers", json={"offer_id": NEW}).status_code == 404
     assert fetched.post("/api/streams/4242/offers/18001/remove").status_code == 404
     assert fetched.post("/api/streams/4242/cancel").status_code == 404
@@ -94,39 +94,39 @@ def test_rule24_unknown_stream_is_404(fetched: TestClient) -> None:
 # --- Remove and Bring back -------------------------------------------------------------------
 
 
-def test_ac6_remove_zeroes_the_share_and_rebalances_the_rest(fetched: TestClient) -> None:
+def test_remove_zeroes_the_share_and_rebalances_the_rest(fetched: TestClient) -> None:
     state = ok(fetched, "/offers/18002/remove")
     assert rows(state) == [(18001, 50, "active"), (18003, 50, "active"), (18002, 0, "removed")]
     assert state["dirty"] is True
 
 
-def test_rule17_remove_drops_the_pin(fetched: TestClient) -> None:
+def test_remove_drops_the_pin(fetched: TestClient) -> None:
     ok(fetched, "/offers/18002/pin", {"pinned": True})
     state = ok(fetched, "/offers/18002/remove")
     assert pins(state)[18002] is False
 
 
-def test_rule17_remove_twice_is_409_and_unknown_offer_is_404(fetched: TestClient) -> None:
+def test_remove_twice_is_409_and_unknown_offer_is_404(fetched: TestClient) -> None:
     ok(fetched, "/offers/18002/remove")
     assert post(fetched, "/offers/18002/remove").status_code == 409
     assert post(fetched, "/offers/18999/remove").status_code == 404
 
 
-def test_ac6_bring_back_rebalances_with_the_remainder_to_it(fetched: TestClient) -> None:
+def test_bring_back_rebalances_with_the_remainder_to_it(fetched: TestClient) -> None:
     ok(fetched, "/offers/18001/remove")
     state = ok(fetched, "/offers/18001/restore")
     assert rows(state) == [(18001, 34, "active"), (18002, 33, "active"), (18003, 33, "active")]
     assert state["dirty"] is False  # back to exactly what is published
 
 
-def test_rule18_bring_back_of_an_active_offer_is_409(fetched: TestClient) -> None:
+def test_bring_back_of_an_active_offer_is_409(fetched: TestClient) -> None:
     assert post(fetched, "/offers/18001/restore").status_code == 409
 
 
 # --- Pin and share rebalancing ---------------------------------------------------------------
 
 
-def test_ac6_pin_keeps_shares_and_does_not_make_the_stream_dirty(fetched: TestClient) -> None:
+def test_pin_keeps_shares_and_does_not_make_the_stream_dirty(fetched: TestClient) -> None:
     state = ok(fetched, "/offers/18002/pin", {"pinned": True})
     assert rows(state) == [(18001, 34, "active"), (18002, 33, "active"), (18003, 33, "active")]
     assert pins(state) == {18001: False, 18002: True, 18003: False}
@@ -135,12 +135,12 @@ def test_ac6_pin_keeps_shares_and_does_not_make_the_stream_dirty(fetched: TestCl
     assert pins(state)[18002] is False
 
 
-def test_rule19_pin_of_a_removed_offer_is_409(fetched: TestClient) -> None:
+def test_pin_of_a_removed_offer_is_409(fetched: TestClient) -> None:
     ok(fetched, "/offers/18002/remove")
     assert post(fetched, "/offers/18002/pin", {"pinned": True}).status_code == 409
 
 
-def test_rule20_video_flow_pinned_25_then_38_37_25(fetched: TestClient) -> None:
+def test_video_flow_pinned_25_then_38_37_25(fetched: TestClient) -> None:
     ok(fetched, "/offers", {"offer_id": NEW})  # 25 x 4
     ok(fetched, "/offers/18001/pin", {"pinned": True})
     state = ok(fetched, "/offers/18002/remove")
@@ -155,9 +155,7 @@ def test_rule20_video_flow_pinned_25_then_38_37_25(fetched: TestClient) -> None:
 # --- Push ------------------------------------------------------------------------------------
 
 
-def test_ac6_push_sends_only_active_offers_and_publishes(
-    fetched: TestClient, kt: FakeKeitaro
-) -> None:
+def test_push_sends_only_active_offers_and_publishes(fetched: TestClient, kt: FakeKeitaro) -> None:
     ok(fetched, "/offers", {"offer_id": NEW})
     ok(fetched, "/offers/18002/remove")
 
@@ -178,7 +176,7 @@ def test_ac6_push_sends_only_active_offers_and_publishes(
     assert kt_offers == {NEW: 34, 18001: 33, 18003: 33}
 
 
-def test_rule22_push_sends_the_keitaro_link_state_back(client: TestClient, kt: FakeKeitaro) -> None:
+def test_push_sends_the_keitaro_link_state_back(client: TestClient, kt: FakeKeitaro) -> None:
     kt.update_stream(
         STREAM,
         {
@@ -200,7 +198,7 @@ def test_rule22_push_sends_the_keitaro_link_state_back(client: TestClient, kt: F
     }
 
 
-def test_ac6_stream_made_by_the_stands_example_is_edited_and_pushed(
+def test_stream_made_by_the_stands_example_is_edited_and_pushed(
     client: TestClient, kt: FakeKeitaro
 ) -> None:
     # Both streams exactly as the test stand's curl examples create them by hand:
@@ -244,7 +242,7 @@ def test_ac6_stream_made_by_the_stands_example_is_edited_and_pushed(
     }
 
 
-def test_ac6_push_without_changes_is_409_without_calling_keitaro(
+def test_push_without_changes_is_409_without_calling_keitaro(
     fetched: TestClient, kt: FakeKeitaro
 ) -> None:
     response = post(fetched, "/push")
@@ -253,7 +251,7 @@ def test_ac6_push_without_changes_is_409_without_calling_keitaro(
     assert kt.requests == []
 
 
-def test_ac6_push_without_active_offers_is_409_without_calling_keitaro(
+def test_push_without_active_offers_is_409_without_calling_keitaro(
     fetched: TestClient, kt: FakeKeitaro
 ) -> None:
     for offer_id in (18001, 18002, 18003):
@@ -264,7 +262,7 @@ def test_ac6_push_without_active_offers_is_409_without_calling_keitaro(
     assert kt.requests == []
 
 
-def test_ac6_push_with_shares_not_summing_to_100_is_409_without_calling_keitaro(
+def test_push_with_shares_not_summing_to_100_is_409_without_calling_keitaro(
     client: TestClient, kt: FakeKeitaro
 ) -> None:
     kt.update_stream(
@@ -290,7 +288,7 @@ def test_ac6_push_with_shares_not_summing_to_100_is_409_without_calling_keitaro(
     assert kt.requests == []
 
 
-def test_ac6_push_with_shares_summing_below_100_is_409_without_calling_keitaro(
+def test_push_with_shares_summing_below_100_is_409_without_calling_keitaro(
     client: TestClient, kt: FakeKeitaro
 ) -> None:
     kt.update_stream(
@@ -317,7 +315,7 @@ def test_ac6_push_with_shares_summing_below_100_is_409_without_calling_keitaro(
     assert kt.requests == []
 
 
-def test_rule22_failed_push_is_502_and_keeps_the_stream_dirty(
+def test_failed_push_is_502_and_keeps_the_stream_dirty(
     fetched: TestClient, kt: FakeKeitaro
 ) -> None:
     ok(fetched, "/offers/18002/remove")
@@ -332,7 +330,7 @@ def test_rule22_failed_push_is_502_and_keeps_the_stream_dirty(
 # --- Cancel ----------------------------------------------------------------------------------
 
 
-def test_ac6_cancel_drops_unpublished_links_and_restores_the_rest(
+def test_cancel_drops_unpublished_links_and_restores_the_rest(
     fetched: TestClient, tmp_path: Path
 ) -> None:
     ok(fetched, "/offers", {"offer_id": NEW})
@@ -352,7 +350,7 @@ def test_ac6_cancel_drops_unpublished_links_and_restores_the_rest(
     engine.dispose()
 
 
-def test_rule23_cancel_after_push_returns_to_the_pushed_state(fetched: TestClient) -> None:
+def test_cancel_after_push_returns_to_the_pushed_state(fetched: TestClient) -> None:
     ok(fetched, "/offers/18002/remove")
     ok(fetched, "/push")
     ok(fetched, "/offers/18002/restore")
@@ -361,7 +359,7 @@ def test_rule23_cancel_after_push_returns_to_the_pushed_state(fetched: TestClien
     assert state["dirty"] is False
 
 
-def test_rule21_dirty_follows_status_and_share_changes(fetched: TestClient) -> None:
+def test_dirty_follows_status_and_share_changes(fetched: TestClient) -> None:
     assert ok(fetched, "/offers/18001/remove")["dirty"] is True
     assert ok(fetched, "/offers/18001/restore")["dirty"] is False  # 34/33/33 as published
     assert ok(fetched, "/offers/18003/remove")["dirty"] is True
@@ -370,7 +368,7 @@ def test_rule21_dirty_follows_status_and_share_changes(fetched: TestClient) -> N
     assert ok(fetched, f"/offers/{NEW}/remove")["dirty"] is True  # 18003 still has 34%
 
 
-def test_rule21_a_never_published_removed_link_alone_keeps_the_stream_dirty(
+def test_a_never_published_removed_link_alone_keeps_the_stream_dirty(
     client: TestClient, kt: FakeKeitaro
 ) -> None:
     kt.update_stream(

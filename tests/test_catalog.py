@@ -28,7 +28,7 @@ Lookup = Callable[[Session, KeitaroClient, datetime], object]
     ],
     ids=["find_active", "ensure_known"],
 )
-def test_rule6c_concurrent_lookups_on_a_cold_cache_fetch_the_catalog_once(
+def test_concurrent_lookups_on_a_cold_cache_fetch_the_catalog_once(
     tmp_path: Path, kt: FakeKeitaro, clock: FakeClock, lookup: Lookup
 ) -> None:
     settings = make_settings(tmp_path)
@@ -55,7 +55,7 @@ def test_rule6c_concurrent_lookups_on_a_cold_cache_fetch_the_catalog_once(
     assert len(kt.calls("GET", "/offers")) == 1
 
 
-def test_rule6c_a_failed_catalog_fetch_is_not_retried_during_the_backoff(
+def test_a_failed_catalog_fetch_is_not_retried_during_the_backoff(
     client: TestClient, kt: FakeKeitaro, clock: FakeClock
 ) -> None:
     # Requests queued behind a timing-out GET /offers get its error at once instead of each

@@ -16,7 +16,7 @@ def create(client: TestClient, **changes: Any) -> Any:
     return client.post("/api/campaigns", json={**FORM, **changes})
 
 
-def test_ac2_create_sends_the_campaign_and_two_streams(client: TestClient, kt: FakeKeitaro) -> None:
+def test_create_sends_the_campaign_and_two_streams(client: TestClient, kt: FakeKeitaro) -> None:
     response = create(client)
 
     assert response.status_code == 201, response.text
@@ -66,7 +66,7 @@ def test_ac2_create_sends_the_campaign_and_two_streams(client: TestClient, kt: F
     }
 
 
-def test_rule10_create_returns_the_link_and_stores_both_streams_as_published(
+def test_create_returns_the_link_and_stores_both_streams_as_published(
     client: TestClient, kt: FakeKeitaro
 ) -> None:
     body = create(client).json()
@@ -116,7 +116,7 @@ def test_rule10_create_returns_the_link_and_stores_both_streams_as_published(
     }
 
 
-def test_rule10_url_falls_back_to_the_domain_name(
+def test_url_falls_back_to_the_domain_name(
     client: TestClient, kt: FakeKeitaro, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     create_in_fake = kt.create_campaign
@@ -131,7 +131,7 @@ def test_rule10_url_falls_back_to_the_domain_name(
     assert body["url"] == f"https://kt-fake.test/{body['alias']}"
 
 
-def test_rule3_domain_is_matched_without_scheme_slash_and_case(
+def test_domain_is_matched_without_scheme_slash_and_case(
     make_client: AppFactory, kt: FakeKeitaro
 ) -> None:
     client = make_client(keitaro_domain="HTTPS://KT-Fake.test/")
@@ -147,7 +147,7 @@ def test_rule3_domain_is_matched_without_scheme_slash_and_case(
         ("keitaro_source", str(SOURCE_ID), "traffic_source_id", SOURCE_ID),
     ],
 )
-def test_rule3_setting_can_be_an_id(
+def test_setting_can_be_an_id(
     make_client: AppFactory,
     kt: FakeKeitaro,
     setting: str,
@@ -161,7 +161,7 @@ def test_rule3_setting_can_be_an_id(
     assert kt.calls("POST", "/campaigns")[0].json[field] == expected
 
 
-def test_rule6c_create_uses_the_cached_catalog(client: TestClient, kt: FakeKeitaro) -> None:
+def test_create_uses_the_cached_catalog(client: TestClient, kt: FakeKeitaro) -> None:
     client.get("/api/offers")
     create(client)
     assert len(kt.calls("GET", "/offers")) == 1
@@ -176,7 +176,7 @@ def test_rule6c_create_uses_the_cached_catalog(client: TestClient, kt: FakeKeita
         ({"geo": " , "}, "geo", "at least one"),
     ],
 )
-def test_ac3_invalid_name_or_geo_is_422_on_its_field(
+def test_invalid_name_or_geo_is_422_on_its_field(
     client: TestClient, kt: FakeKeitaro, changes: dict[str, Any], field: str, message: str
 ) -> None:
     response = create(client, **changes)
@@ -187,17 +187,17 @@ def test_ac3_invalid_name_or_geo_is_422_on_its_field(
     assert kt.requests == []
 
 
-def test_ac3_name_of_200_characters_is_accepted(client: TestClient) -> None:
+def test_name_of_200_characters_is_accepted(client: TestClient) -> None:
     assert create(client, name="x" * 200).status_code == 201
 
 
-def test_ac3_all_invalid_fields_are_reported_together(client: TestClient) -> None:
+def test_all_invalid_fields_are_reported_together(client: TestClient) -> None:
     response = create(client, name="", geo="ZZ")
     assert response.status_code == 422
     assert [e["loc"] for e in response.json()["detail"]] == [["body", "name"], ["body", "geo"]]
 
 
-def test_ac3_unknown_offer_is_422_after_one_catalog_refresh(
+def test_unknown_offer_is_422_after_one_catalog_refresh(
     client: TestClient, kt: FakeKeitaro
 ) -> None:
     response = create(client, offer_id=99999)
@@ -208,7 +208,7 @@ def test_ac3_unknown_offer_is_422_after_one_catalog_refresh(
     assert [(c.method, c.path) for c in kt.requests] == [("GET", "/offers")]
 
 
-def test_ac3_inactive_offer_is_422(client: TestClient, kt: FakeKeitaro) -> None:
+def test_inactive_offer_is_422(client: TestClient, kt: FakeKeitaro) -> None:
     kt.offers[OFFER]["state"] = "disabled"
     response = create(client)
     assert response.status_code == 422
@@ -223,7 +223,7 @@ def test_ac3_inactive_offer_is_422(client: TestClient, kt: FakeKeitaro) -> None:
         {"geo": "AU", "offer_id": 1},
     ],
 )
-def test_ac3_missing_or_mistyped_fields_are_422(
+def test_missing_or_mistyped_fields_are_422(
     client: TestClient, kt: FakeKeitaro, form: dict[str, Any]
 ) -> None:
     assert client.post("/api/campaigns", json=form).status_code == 422
@@ -238,7 +238,7 @@ def test_ac3_missing_or_mistyped_fields_are_422(
         ("keitaro_source", "KEITARO_SOURCE"),
     ],
 )
-def test_ac3_name_not_found_in_keitaro_is_502_with_the_variable_and_value(
+def test_setting_not_found_in_keitaro_is_502_with_the_variable_and_value(
     make_client: AppFactory, kt: FakeKeitaro, setting: str, variable: str
 ) -> None:
     client = make_client(**{setting: "NOPE-42"})
@@ -249,7 +249,7 @@ def test_ac3_name_not_found_in_keitaro_is_502_with_the_variable_and_value(
     assert kt.calls("POST", "/campaigns") == []
 
 
-def test_rule3_empty_name_setting_is_502_without_calling_keitaro(
+def test_empty_setting_is_502_without_calling_keitaro(
     make_client: AppFactory, kt: FakeKeitaro
 ) -> None:
     client = make_client(keitaro_domain="")
@@ -260,7 +260,7 @@ def test_rule3_empty_name_setting_is_502_without_calling_keitaro(
 
 
 @pytest.mark.parametrize("streams_created", [0, 1])
-def test_ac3_stream_failure_deletes_the_campaign(
+def test_stream_failure_deletes_the_campaign(
     client: TestClient, kt: FakeKeitaro, streams_created: int
 ) -> None:
     campaign_id = max(kt.campaigns) + 1  # the campaign this request creates
@@ -280,9 +280,7 @@ def test_ac3_stream_failure_deletes_the_campaign(
     assert client.get(f"/api/campaigns/{campaign_id}").status_code == 404
 
 
-def test_rule9_failed_delete_names_the_campaign_left_behind(
-    client: TestClient, kt: FakeKeitaro
-) -> None:
+def test_failed_delete_names_the_campaign_left_behind(client: TestClient, kt: FakeKeitaro) -> None:
     next_id = max(kt.campaigns) + 1
     kt.fail_next("POST", "/streams", status=406, error="schema: bad")
     kt.fail_next("DELETE", f"/campaigns/{next_id}", status=500, error="delete boom")
@@ -297,7 +295,7 @@ def test_rule9_failed_delete_names_the_campaign_left_behind(
     assert next_id in kt.campaigns
 
 
-def test_rule11_keitaro_error_on_campaign_create_is_502_with_its_text(
+def test_keitaro_error_on_campaign_create_is_502_with_its_text(
     client: TestClient, kt: FakeKeitaro
 ) -> None:
     kt.fail_next("POST", "/campaigns", status=406, error="name: Name has already used")

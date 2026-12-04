@@ -36,7 +36,7 @@ def failing(tmp_path: Path, response: httpx.Response) -> KeitaroError:
     return caught.value
 
 
-def test_rule1_requests_go_to_admin_api_v1_with_the_api_key_header(tmp_path: Path) -> None:
+def test_requests_go_to_admin_api_v1_with_the_api_key_header(tmp_path: Path) -> None:
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -51,14 +51,14 @@ def test_rule1_requests_go_to_admin_api_v1_with_the_api_key_header(tmp_path: Pat
     assert seen[0].headers["Accept"] == "application/json"
 
 
-def test_rule6b_timeout_is_15_seconds(tmp_path: Path) -> None:
+def test_timeout_is_15_seconds(tmp_path: Path) -> None:
     http = make_http_client(make_settings(tmp_path))
     assert http.timeout == httpx.Timeout(TIMEOUT_SECONDS)
     assert TIMEOUT_SECONDS == 15.0
     http.close()
 
 
-def test_rule6a_each_method_calls_its_endpoint(kt: FakeKeitaro, kt_client: KeitaroClient) -> None:
+def test_each_method_calls_its_endpoint(kt: FakeKeitaro, kt_client: KeitaroClient) -> None:
     kt_client.list_campaigns()
     kt_client.get_campaign(646)
     kt_client.list_streams(646)
@@ -93,7 +93,7 @@ def test_rule6a_each_method_calls_its_endpoint(kt: FakeKeitaro, kt_client: Keita
     ]
 
 
-def test_rule6b_401_means_bad_key_or_api_unavailable(tmp_path: Path, kt: FakeKeitaro) -> None:
+def test_401_means_bad_key_or_api_unavailable(tmp_path: Path, kt: FakeKeitaro) -> None:
     settings = make_settings(tmp_path, keitaro_api_key="wrong-key")
     client = KeitaroClient(make_http_client(settings, FakeKeitaroTransport(kt)))
     with pytest.raises(KeitaroError) as caught:
@@ -105,22 +105,20 @@ def test_rule6b_401_means_bad_key_or_api_unavailable(tmp_path: Path, kt: FakeKei
     assert "wrong-key" not in caught.value.message
 
 
-def test_rule6b_402_means_bad_key_or_api_unavailable(tmp_path: Path) -> None:
+def test_402_means_bad_key_or_api_unavailable(tmp_path: Path) -> None:
     error = failing(tmp_path, httpx.Response(402, json={"error": "Not available"}))
     assert error.status == 402
     assert "Admin API is not available" in error.message
 
 
-def test_rule6b_error_text_comes_from_the_error_string(
-    kt: FakeKeitaro, kt_client: KeitaroClient
-) -> None:
+def test_error_text_comes_from_the_error_string(kt: FakeKeitaro, kt_client: KeitaroClient) -> None:
     with pytest.raises(KeitaroError) as caught:
         kt_client.get_campaign(999)
     assert caught.value.status == 404
     assert caught.value.message == "Keitaro error (HTTP 404): Campaign not found"
 
 
-def test_rule6b_2xx_with_an_error_key_is_an_error(tmp_path: Path) -> None:
+def test_2xx_with_an_error_key_is_an_error(tmp_path: Path) -> None:
     error = failing(
         tmp_path,
         httpx.Response(200, json={"error": "Param 'name' is required", "stacktrace": None}),
@@ -129,13 +127,13 @@ def test_rule6b_2xx_with_an_error_key_is_an_error(tmp_path: Path) -> None:
     assert "Param 'name' is required" in error.message
 
 
-def test_rule6b_error_text_from_detail_messages(tmp_path: Path) -> None:
+def test_error_text_from_detail_messages(tmp_path: Path) -> None:
     body = {"detail": [{"loc": ["query", "x"], "msg": "bad x"}, {"msg": "bad y"}]}
     error = failing(tmp_path, httpx.Response(422, json=body))
     assert error.message == "Keitaro error (HTTP 422): bad x; bad y"
 
 
-def test_rule6b_error_text_from_a_field_map(tmp_path: Path) -> None:
+def test_error_text_from_a_field_map(tmp_path: Path) -> None:
     body = {"name": ["Name has already used"], "alias": ["Too short", "Bad chars"]}
     error = failing(tmp_path, httpx.Response(406, json=body))
     assert error.message == (
@@ -143,13 +141,13 @@ def test_rule6b_error_text_from_a_field_map(tmp_path: Path) -> None:
     )
 
 
-def test_rule6b_5xx_means_tracker_unavailable(tmp_path: Path) -> None:
+def test_5xx_means_tracker_unavailable(tmp_path: Path) -> None:
     error = failing(tmp_path, httpx.Response(503, text="<html>Bad gateway</html>"))
     assert error.status == 503
     assert error.message.startswith("Keitaro tracker is unavailable (HTTP 503")
 
 
-def test_rule6b_timeout_means_tracker_unavailable(tmp_path: Path) -> None:
+def test_timeout_means_tracker_unavailable(tmp_path: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("timed out", request=request)
 
@@ -162,7 +160,7 @@ def test_rule6b_timeout_means_tracker_unavailable(tmp_path: Path) -> None:
     assert "timed out" in caught.value.message
 
 
-def test_rule6b_network_error_means_tracker_unavailable(tmp_path: Path) -> None:
+def test_network_error_means_tracker_unavailable(tmp_path: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("connection refused", request=request)
 
@@ -174,12 +172,12 @@ def test_rule6b_network_error_means_tracker_unavailable(tmp_path: Path) -> None:
     assert caught.value.message == "Keitaro tracker is unavailable: connection refused"
 
 
-def test_ac7_api_key_echoed_by_keitaro_is_masked(tmp_path: Path) -> None:
+def test_api_key_echoed_by_keitaro_is_masked(tmp_path: Path) -> None:
     error = failing(tmp_path, httpx.Response(400, json={"error": f"Key {SECRET} is invalid"}))
     assert error.message == "Keitaro error (HTTP 400): Key *** is invalid"
 
 
-def test_ac7_api_key_at_the_cut_of_a_text_error_is_masked_whole(
+def test_api_key_at_the_cut_of_a_text_error_is_masked_whole(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     # A non-JSON page echoing the key across the 200-character cut of the error text.
@@ -190,7 +188,7 @@ def test_ac7_api_key_at_the_cut_of_a_text_error_is_masked_whole(
     assert SECRET[:8] not in caplog.text
 
 
-def test_ac7_api_key_in_a_network_error_is_masked(tmp_path: Path) -> None:
+def test_api_key_in_a_network_error_is_masked(tmp_path: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError(f"proxy said {SECRET}", request=request)
 
@@ -201,21 +199,21 @@ def test_ac7_api_key_in_a_network_error_is_masked(tmp_path: Path) -> None:
     assert SECRET not in caught.value.message
 
 
-def test_rule6d_unknown_fields_and_junk_items_are_ignored(tmp_path: Path) -> None:
+def test_unknown_fields_and_junk_items_are_ignored(tmp_path: Path) -> None:
     body = [{"id": 1, "name": "a", "extra": {"x": 1}}, "junk", 7, {"id": 2}]
     client = mock_client(tmp_path, lambda _request: httpx.Response(200, json=body))
     assert client.list_offers() == [{"id": 1, "name": "a", "extra": {"x": 1}}, {"id": 2}]
     client.close()
 
 
-def test_rule6d_a_list_where_an_object_is_expected_is_an_error(tmp_path: Path) -> None:
+def test_a_list_where_an_object_is_expected_is_an_error(tmp_path: Path) -> None:
     client = mock_client(tmp_path, lambda _request: httpx.Response(200, json=[]))
     with pytest.raises(KeitaroError, match="unexpected response"):
         client.get_campaign(1)
     client.close()
 
 
-def test_rule6d_a_non_json_success_is_an_error_except_for_delete(tmp_path: Path) -> None:
+def test_a_non_json_success_is_an_error_except_for_delete(tmp_path: Path) -> None:
     client = mock_client(tmp_path, lambda _request: httpx.Response(200, text="OK"))
     with pytest.raises(KeitaroError, match="non-JSON"):
         client.list_offers()

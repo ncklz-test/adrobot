@@ -40,20 +40,20 @@ def set_kt_offers(kt: FakeKeitaro, *links: tuple[int, int] | tuple[int, int, str
     )
 
 
-def test_rule12_campaign_list_comes_from_keitaro(client: TestClient, kt: FakeKeitaro) -> None:
+def test_campaign_list_comes_from_keitaro(client: TestClient, kt: FakeKeitaro) -> None:
     response = client.get("/api/campaigns")
     assert response.json() == [{"id": CAMPAIGN, "name": "campaign 2", "alias": "5f3a9c21"}]
     assert [(c.method, c.path) for c in kt.requests] == [("GET", "/campaigns")]
 
 
-def test_rule13_campaign_not_fetched_yet_is_404(client: TestClient, kt: FakeKeitaro) -> None:
+def test_campaign_not_fetched_yet_is_404(client: TestClient, kt: FakeKeitaro) -> None:
     response = client.get(f"/api/campaigns/{CAMPAIGN}")
     assert response.status_code == 404
     assert "fetch it from Keitaro" in response.json()["detail"]
     assert kt.requests == []
 
 
-def test_ac4_fetch_lays_out_streams_as_in_keitaro(client: TestClient, kt: FakeKeitaro) -> None:
+def test_fetch_lays_out_streams_as_in_keitaro(client: TestClient, kt: FakeKeitaro) -> None:
     state = fetch(client)
 
     names = {offer_id: kt.offers[offer_id]["name"] for offer_id in (18001, 18002, 18003)}
@@ -101,13 +101,13 @@ def test_ac4_fetch_lays_out_streams_as_in_keitaro(client: TestClient, kt: FakeKe
     assert client.get(f"/api/campaigns/{CAMPAIGN}").json() == state
 
 
-def test_rule6c_second_fetch_uses_cached_offer_names(client: TestClient, kt: FakeKeitaro) -> None:
+def test_second_fetch_uses_cached_offer_names(client: TestClient, kt: FakeKeitaro) -> None:
     fetch(client)
     fetch(client)
     assert len(kt.calls("GET", "/offers")) == 1
 
 
-def test_ac4_landings_stream_without_offers_is_shown_as_a_header(
+def test_landings_stream_without_offers_is_shown_as_a_header(
     client: TestClient, kt: FakeKeitaro
 ) -> None:
     created = kt.create_stream(
@@ -132,7 +132,7 @@ def test_ac4_landings_stream_without_offers_is_shown_as_a_header(
     }
 
 
-def test_rule14_offer_new_in_keitaro_is_added_active_with_its_share(
+def test_offer_new_in_keitaro_is_added_active_with_its_share(
     client: TestClient, kt: FakeKeitaro
 ) -> None:
     fetch(client)
@@ -147,7 +147,7 @@ def test_rule14_offer_new_in_keitaro_is_added_active_with_its_share(
     assert stream(state, OFFERS_STREAM)["dirty"] is False
 
 
-def test_ac4_offer_gone_from_keitaro_becomes_removed(client: TestClient, kt: FakeKeitaro) -> None:
+def test_offer_gone_from_keitaro_becomes_removed(client: TestClient, kt: FakeKeitaro) -> None:
     fetch(client)
     set_kt_offers(kt, (18001, 50), (18003, 50))
     state = fetch(client)
@@ -155,20 +155,20 @@ def test_ac4_offer_gone_from_keitaro_becomes_removed(client: TestClient, kt: Fak
     assert stream(state, OFFERS_STREAM)["dirty"] is False
 
 
-def test_rule14_shares_are_not_recalculated(client: TestClient, kt: FakeKeitaro) -> None:
+def test_shares_are_not_recalculated(client: TestClient, kt: FakeKeitaro) -> None:
     set_kt_offers(kt, (18001, 50), (18002, 40))
     state = fetch(client)
     assert offers(state) == [(18001, 50, "active"), (18002, 40, "active")]
 
 
-def test_rule15_tied_shares_are_ordered_by_offer_id(client: TestClient, kt: FakeKeitaro) -> None:
+def test_tied_shares_are_ordered_by_offer_id(client: TestClient, kt: FakeKeitaro) -> None:
     set_kt_offers(kt, (18003, 50), (18001, 50))
     state = fetch(client)
     assert offers(state) == [(18001, 50, "active"), (18003, 50, "active")]
     assert offers(client.get(f"/api/campaigns/{CAMPAIGN}").json()) == offers(state)
 
 
-def test_rule15_removed_offers_come_after_active_ones_at_0_percent(
+def test_removed_offers_come_after_active_ones_at_0_percent(
     client: TestClient, kt: FakeKeitaro
 ) -> None:
     fetch(client)
@@ -182,7 +182,7 @@ def test_rule15_removed_offers_come_after_active_ones_at_0_percent(
     ]
 
 
-def test_rule14_pins_are_kept(client: TestClient, kt: FakeKeitaro) -> None:
+def test_pins_are_kept(client: TestClient, kt: FakeKeitaro) -> None:
     fetch(client)
     client.post(f"/api/streams/{OFFERS_STREAM}/offers/18002/pin", json={"pinned": True})
     set_kt_offers(kt, (18001, 20), (18002, 40), (18003, 40))
@@ -191,7 +191,7 @@ def test_rule14_pins_are_kept(client: TestClient, kt: FakeKeitaro) -> None:
     assert pinned == {18001: False, 18002: True, 18003: False}
 
 
-def test_rule14_disabled_link_state_is_kept_and_marked(client: TestClient, kt: FakeKeitaro) -> None:
+def test_disabled_link_state_is_kept_and_marked(client: TestClient, kt: FakeKeitaro) -> None:
     set_kt_offers(kt, (18001, 50, "disabled"), (18002, 50))
     state = fetch(client)
     [first, second] = stream(state, OFFERS_STREAM)["offers"]
@@ -200,7 +200,7 @@ def test_rule14_disabled_link_state_is_kept_and_marked(client: TestClient, kt: F
     assert (second["status"], second["state"]) == ("active", "active")
 
 
-def test_rule14_unpublished_edits_are_dropped(client: TestClient, kt: FakeKeitaro) -> None:
+def test_unpublished_edits_are_dropped(client: TestClient, kt: FakeKeitaro) -> None:
     fetch(client)
     client.post(f"/api/streams/{OFFERS_STREAM}/offers", json={"offer_id": 18010})
     client.post(f"/api/streams/{OFFERS_STREAM}/offers/18002/remove")
@@ -209,14 +209,14 @@ def test_rule14_unpublished_edits_are_dropped(client: TestClient, kt: FakeKeitar
     assert stream(state, OFFERS_STREAM)["dirty"] is False
 
 
-def test_rule14_stream_gone_from_keitaro_is_deleted(client: TestClient, kt: FakeKeitaro) -> None:
+def test_stream_gone_from_keitaro_is_deleted(client: TestClient, kt: FakeKeitaro) -> None:
     fetch(client)
     del kt.streams[GEO_STREAM]
     state = fetch(client)
     assert [s["id"] for s in state["streams"]] == [OFFERS_STREAM]
 
 
-def test_rule14_stream_fields_follow_keitaro(client: TestClient, kt: FakeKeitaro) -> None:
+def test_stream_fields_follow_keitaro(client: TestClient, kt: FakeKeitaro) -> None:
     fetch(client)
     kt.update_stream(GEO_STREAM, {"name": "Geo AU", "position": 5})
     kt.campaigns[CAMPAIGN]["name"] = "campaign 2 renamed"
@@ -228,9 +228,7 @@ def test_rule14_stream_fields_follow_keitaro(client: TestClient, kt: FakeKeitaro
     ]
 
 
-def test_rule14_offer_missing_from_the_catalog_is_named_by_id(
-    client: TestClient, kt: FakeKeitaro
-) -> None:
+def test_offer_missing_from_the_catalog_is_named_by_id(client: TestClient, kt: FakeKeitaro) -> None:
     kt.streams[OFFERS_STREAM]["offers"].append(
         {"id": 9, "stream_id": OFFERS_STREAM, "offer_id": 55555, "state": "active", "share": 0}
     )
@@ -238,9 +236,7 @@ def test_rule14_offer_missing_from_the_catalog_is_named_by_id(
     assert stream(state, OFFERS_STREAM)["offers"][-1]["name"] == "Offer #55555"
 
 
-def test_rule6d_fetch_ignores_unknown_and_missing_fields(
-    client: TestClient, kt: FakeKeitaro
-) -> None:
+def test_fetch_ignores_unknown_and_missing_fields(client: TestClient, kt: FakeKeitaro) -> None:
     kt.streams[OFFERS_STREAM]["offers"].append({"offer_id": "junk"})
     kt.streams[OFFERS_STREAM]["unexpected"] = {"x": 1}
     del kt.streams[GEO_STREAM]["type"]
@@ -249,9 +245,7 @@ def test_rule6d_fetch_ignores_unknown_and_missing_fields(
     assert len(offers(state)) == 3
 
 
-def test_rule11_fetch_of_a_campaign_missing_in_keitaro_is_502(
-    client: TestClient, kt: FakeKeitaro
-) -> None:
+def test_fetch_of_a_campaign_missing_in_keitaro_is_502(client: TestClient, kt: FakeKeitaro) -> None:
     response = client.post("/api/campaigns/999/fetch")
     assert response.status_code == 502
     assert response.json() == {"detail": "Keitaro error (HTTP 404): Campaign not found"}

@@ -31,7 +31,7 @@ def model_check_constraints() -> dict[str, set[tuple[str, str]]]:
     }
 
 
-def test_ac1_upgrade_head_creates_the_schema_of_the_models(
+def test_upgrade_head_creates_the_schema_of_the_models(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     url = f"sqlite:///{(tmp_path / 'migrated.db').as_posix()}"
@@ -60,9 +60,7 @@ def test_ac1_upgrade_head_creates_the_schema_of_the_models(
         engine.dispose()
 
 
-def test_ac1_downgrade_base_drops_every_table(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_downgrade_base_drops_every_table(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     url = f"sqlite:///{(tmp_path / 'migrated.db').as_posix()}"
     monkeypatch.setenv("DATABASE_URL", url)
     config = Config(str(ROOT / "alembic.ini"))

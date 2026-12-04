@@ -43,14 +43,14 @@ def settings(**values: object) -> Settings:
         "  https://tracker.example.com/Admin_API/v1  ",
     ],
 )
-def test_rule1_keitaro_url_tail_is_cut(raw: str) -> None:
+def test_keitaro_url_tail_is_cut(raw: str) -> None:
     s = settings(keitaro_url=raw, keitaro_api_key="k")
     assert s.keitaro_url == "https://tracker.example.com"
     assert s.keitaro_api_base == "https://tracker.example.com/admin_api/v1"
     assert s.keitaro_admin_url == "https://tracker.example.com/admin"
 
 
-def test_rule4_defaults() -> None:
+def test_defaults() -> None:
     s = settings()
     assert s.database_url == "sqlite:///./adrobot.db"
     assert s.host == "127.0.0.1"
@@ -58,7 +58,7 @@ def test_rule4_defaults() -> None:
     assert s.frontend_dist == Path("./frontend/dist")
 
 
-def test_rule6_keitaro_needs_both_url_and_key() -> None:
+def test_keitaro_needs_both_url_and_key() -> None:
     assert not settings().keitaro_configured
     assert not settings(keitaro_url="https://t.example").keitaro_configured
     assert not settings(keitaro_api_key="k").keitaro_configured
@@ -66,7 +66,7 @@ def test_rule6_keitaro_needs_both_url_and_key() -> None:
     assert settings(keitaro_url="https://t.example", keitaro_api_key="k").keitaro_configured
 
 
-def test_rule2_api_key_is_not_in_the_settings_repr() -> None:
+def test_api_key_is_not_in_the_settings_repr() -> None:
     s = settings(keitaro_url="https://t.example", keitaro_api_key="very-secret-key")
     assert "very-secret-key" not in repr(s)
     assert "very-secret-key" not in str(s.model_dump())
@@ -82,19 +82,19 @@ def test_settings_read_environment_variables(monkeypatch: pytest.MonkeyPatch) ->
     assert s.port == 9001
 
 
-def test_rule7_geo_codes_are_split_uppercased_and_deduplicated() -> None:
+def test_geo_codes_are_split_uppercased_and_deduplicated() -> None:
     assert parse_geo("au") == ["AU"]
     assert parse_geo(" mx, au  AU,mx\tde ") == ["MX", "AU", "DE"]
 
 
-def test_rule7_unknown_geo_code_is_named_in_the_error() -> None:
+def test_unknown_geo_code_is_named_in_the_error() -> None:
     with pytest.raises(ValueError, match="XX"):
         parse_geo("AU, XX")
     with pytest.raises(ValueError, match="UK, ZZ"):
         parse_geo("uk zz")
 
 
-def test_rule7_empty_geo_is_an_error() -> None:
+def test_empty_geo_is_an_error() -> None:
     with pytest.raises(ValueError, match="at least one"):
         parse_geo(" , ")
 
