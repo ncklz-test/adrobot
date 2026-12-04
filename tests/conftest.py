@@ -61,6 +61,24 @@ class FakeClock:
         self.now += timedelta(seconds=seconds)
 
 
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--live",
+        action="store_true",
+        help="run the tests marked live: they call the Keitaro from .env, which logs every call",
+    )
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Skip live tests unless ``--live`` is given, whatever ``-m`` selects."""
+    if config.getoption("--live"):
+        return
+    skip = pytest.mark.skip(reason="calls the real Keitaro from .env; run with --live")
+    for item in items:
+        if "live" in item.keywords:
+            item.add_marker(skip)
+
+
 def make_settings(tmp_path: Path, **overrides: object) -> Settings:
     values: dict[str, object] = {
         "keitaro_url": KEITARO_URL,

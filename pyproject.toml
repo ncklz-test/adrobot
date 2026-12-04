@@ -18,7 +18,11 @@ dependencies = [
 adrobot = "adrobot.__main__:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.16"]
+dev = [
+    "pytest>=8",
+    "pytest-playwright>=0.10.0",
+    "ruff>=0.16",
+]
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]
@@ -32,12 +36,19 @@ required-version = ">=0.13.6"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = [
+    "live: calls the real Keitaro from .env; skipped unless pytest runs with --live",
+    "e2e: drives the built frontend in headless Chromium against the fake Keitaro",
+]
 # Any warning fails a test, an unclosed socket's ResourceWarning included.
 filterwarnings = [
     "error",
     # Starlette 1.x wants its TestClient to run on httpx2 and warns once on import when it finds
     # only httpx, which this project uses as its HTTP client. Not a problem in our code.
     "ignore:Using `httpx` with `starlette.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning",
+    # pytest-playwright 0.10 declares its fallback base_url fixture as an instance method, which
+    # pytest 9.2 deprecates. Its code, not ours; we do not use base_url.
+    "ignore:Session-scoped fixtures defined as instance methods are deprecated:pytest.PytestRemovedIn10Warning",
 ]
 
 [tool.ruff]
