@@ -63,7 +63,7 @@ export function CreateCampaign() {
   }
 
   return (
-    <section className="page">
+    <section>
       <h1>New campaign</h1>
       <form className="card form" onSubmit={handleSubmit} noValidate>
         <div className="field">
@@ -119,7 +119,7 @@ export function CreateCampaign() {
             {formError}
           </div>
         )}
-        <div className="form-actions">
+        <div>
           <button type="submit" className="primary" disabled={submitting}>
             Create
           </button>

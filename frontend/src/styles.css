@@ -302,9 +302,6 @@ input[aria-invalid="true"] {
 .streams .actions {
   width: 220px;
   white-space: nowrap;
-}
-
-.streams .actions {
   text-align: right;
 }
 

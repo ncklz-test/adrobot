@@ -102,7 +102,7 @@ export function CampaignEditor() {
   }
 
   return (
-    <section className="page">
+    <section>
       <header className="editor-head">
         <div>
           <h1>{campaign ? campaign.name : `Campaign #${campaignId}`}</h1>
@@ -227,7 +227,7 @@ function StreamRows({ stream, busy, error, mutate }: StreamRowsProps) {
           <OfferRow key={offer.id} streamId={stream.id} offer={offer} busy={busy} run={run} />
         ))}
       {stream.has_offers && (
-        <tr className="add-row">
+        <tr>
           <td colSpan={3}>
             <div className="add">
               <OfferSearch key={searchKey} label="Offer to add" onChange={setOfferToAdd} />

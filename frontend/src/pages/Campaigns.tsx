@@ -28,7 +28,7 @@ export function Campaigns() {
   );
 
   return (
-    <section className="page">
+    <section>
       <h1>Campaigns</h1>
       {error && (
         <div className="alert" role="alert">
