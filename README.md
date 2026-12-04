@@ -11,7 +11,7 @@ FastAPI + SQLAlchemy 2 + Alembic хранит данные в SQLite и один
 Форма из трёх полей: **Name** (непустое, не длиннее 200 символов), **Geo** (коды стран ISO 3166-1
 alpha-2 через запятую или пробел, регистр не важен, повторы схлопываются, неизвестный код
 называется в ошибке) и **Offer** (поиск с автокомплитом по подстроке имени или точному ID). Бэкенд
-находит в Keitaro домен, группу и источник трафика по именам из `.env`, создаёт кампанию с ротацией
+находит в Keitaro домен, группу и источник трафика по именам или ID из `.env`, создаёт кампанию с ротацией
 потоков по позиции и два потока:
 
 1. `Geo <коды> → Google`, например `Geo AU, MX → Google`: фильтр `country` в режиме accept
@@ -43,7 +43,7 @@ Keitaro, **View in KT** открывает кампанию в админке т
 | **Pin / Unpin** (значок) | Только для активных офферов: закреплённый оффер сохраняет долю при пересчётах. Доли не меняет, поток не становится неопубликованным |
 | **Push to KT** | Отправляет в Keitaro полный список активных офферов потока с долями (`PUT /streams/{id}`); удалённые исчезают из Keitaro, у нас остаются в архиве. Отказ 409 без запроса в Keitaro, если изменений нет, активных офферов нет или сумма долей не 100. После успеха текущее состояние становится опубликованным |
 | **Cancel** | Офферы, добавленные после последней публикации, убираются из потока; остальным возвращаются опубликованные статус и доля. Закрепления остаются, кроме офферов, вернувшихся в removed |
-| **Fetch streams from KT** | Делает БД такой, как в Keitaro: доли берутся как есть, без пересчёта, даже если их сумма не 100; офферы, пропавшие из Keitaro, становятся removed; неопубликованные правки отбрасываются (фронт спрашивает подтверждение); закрепления остаются; потоки, которых нет в Keitaro, удаляются из БД |
+| **Fetch streams from KT** | Делает БД такой, как в Keitaro: доли берутся как есть, без пересчёта, даже если их сумма не 100; офферы, пропавшие из Keitaro, становятся removed; неопубликованные правки отбрасываются (фронт спрашивает подтверждение); закрепления остаются, кроме офферов, ставших removed; потоки, которых нет в Keitaro, удаляются из БД |
 
 Поток **не опубликован** и подсвечен жёлтым, если у какого-то оффера статус или доля отличаются от
 опубликованных; только у такого потока есть кнопки **Push to KT** и **Cancel**.
@@ -82,15 +82,17 @@ Keitaro, **View in KT** открывает кампанию в админке т
 ```sh
 uv sync                        # Python-зависимости из uv.lock, вместе с dev-инструментами
 npm --prefix frontend ci       # зависимости фронта ровно по frontend/package-lock.json
+uv run playwright install --only-shell chromium  # headless Chromium для E2E-тестов, ~100 МБ;
+                                                 # на Linux с --with-deps (системные библиотеки, sudo)
 cp .env.example .env           # в PowerShell: Copy-Item .env.example .env
 uv run alembic upgrade head    # создать или обновить БД
 ```
 
 Файла `.env` в репозитории нет, его создаёт команда `cp` выше. В нём заполните `KEITARO_URL`
-(адрес трекера), `KEITARO_API_KEY` (ключ Admin API) и `KEITARO_DOMAIN` (имя домена в Keitaro для
-новых кампаний). `KEITARO_GROUP` и `KEITARO_SOURCE` в `.env.example` уже равны `FORTESTS`; поменяйте
-их, если группа кампаний и источник трафика в трекере называются иначе. Значения для работы без
-трекера приведены в разделе «Без трекера: фейковый Keitaro».
+(адрес трекера) и `KEITARO_API_KEY` (ключ Admin API). `KEITARO_DOMAIN`, `KEITARO_GROUP` и
+`KEITARO_SOURCE` в `.env.example` уже заданы для учебного стенда: домен `1813`, группа и источник
+`FORTESTS`; поменяйте их, если в вашем трекере домен, группа кампаний и источник трафика другие.
+Значения для работы без трекера приведены в разделе «Без трекера: фейковый Keitaro».
 
 ## Переменные окружения
 
@@ -102,17 +104,18 @@ uv run alembic upgrade head    # создать или обновить БД
 |---|---|---|
 | `KEITARO_URL` | пусто | Адрес трекера, например `https://tracker.example.com`. Хвост `/`, `/admin` или `/admin_api/v1` отрезается; API вызывается по `{KEITARO_URL}/admin_api/v1` с ключом в заголовке `Api-Key` |
 | `KEITARO_API_KEY` | пусто | Ключ Admin API. Остаётся на бэкенде: в браузер и ответы API не попадает, а в текстах ошибок и логах заменяется на `***` |
-| `KEITARO_DOMAIN` | пусто | **Имя** домена в Keitaro для новых кампаний, не ID. Сравнивается без схемы, `/` и регистра: `https://In.example.com/` совпадёт с `in.example.com` |
-| `KEITARO_GROUP` | пусто (`FORTESTS` в `.env.example`) | **Имя** группы кампаний, не ID |
-| `KEITARO_SOURCE` | пусто (`FORTESTS` в `.env.example`) | **Имя** источника трафика, не ID |
+| `KEITARO_DOMAIN` | пусто (`1813` в `.env.example`) | Домен в Keitaro для новых кампаний: ID или имя. Имя сравнивается без схемы, `/` и регистра: `https://In.example.com/` совпадёт с `in.example.com` |
+| `KEITARO_GROUP` | пусто (`FORTESTS` в `.env.example`) | Группа кампаний: имя или ID |
+| `KEITARO_SOURCE` | пусто (`FORTESTS` в `.env.example`) | Источник трафика: имя или ID |
 | `DATABASE_URL` | `sqlite:///./adrobot.db` | URL базы для SQLAlchemy; относительный путь считается от текущего каталога |
 | `HOST` | `127.0.0.1` | Адрес, на котором слушает бэкенд |
 | `PORT` | `8000` | Порт бэкенда |
 | `FRONTEND_DIST` | `./frontend/dist` | Каталог собранного фронта; если в нём есть `index.html`, бэкенд отдаёт фронт на `/` |
 
-ID домена, группы и источника бэкенд находит при каждом создании кампании через `GET /domains`,
-`GET /groups?type=campaigns` и `GET /traffic_sources`. Если одно из трёх имён пусто или не
-найдено, создание отвечает 502 с названием переменной; при пустом имени запросов в Keitaro нет.
+Домен, группу и источник бэкенд находит при каждом создании кампании через `GET /domains`,
+`GET /groups?type=campaigns` и `GET /traffic_sources`: значение совпадает либо с ID, либо с именем.
+Если одно из трёх значений пусто или не найдено, создание отвечает 502 с названием переменной; при
+пустом значении запросов в Keitaro нет.
 
 Без `KEITARO_URL` или `KEITARO_API_KEY` приложение всё равно стартует: фронт показывает
 предупреждение, а ручки, которым нужен Keitaro, отвечают 503.
@@ -219,11 +222,25 @@ KEITARO_SOURCE=FORTESTS
 
 ## Тесты и проверка
 
-Тесты не ходят в сеть и не требуют трекера: бэкенд тестируется на фейковом Keitaro, фронт на
-Vitest + Testing Library с подменённым `fetch`.
+| Уровень | Где | Что проверяет |
+|---|---|---|
+| Статические проверки | ruff (с правилами безопасности `S`), `tsc`, Biome | стиль, типы, опасные конструкции |
+| Модульные | `tests/test_shares.py`, `test_catalog.py`, `test_keitaro.py`, `test_config_geo.py`, `test_main.py`, `test_fake_keitaro.py` | пересчёт долей, кэш офферов, клиент Keitaro и маскировку ключа, настройки, коды стран, сам фейковый Keitaro |
+| Интеграционные | `tests/test_create.py`, `test_editor.py`, `test_fetch.py`, `test_api.py` | всё приложение (FastAPI, SQLite, HTTP-клиент) против фейкового Keitaro: тела и число запросов к Keitaro, ответы и ошибки API, защиту от CSRF |
+| Миграции | `tests/test_migrations.py` | схема после миграций совпадает с моделями |
+| Компоненты фронта | `frontend/src/**/*.test.ts(x)` | страницы, автокомплит и клиент API на Vitest + Testing Library с подменённым `fetch` |
+| E2E в браузере | `tests/test_e2e.py` | собранный фронт в headless Chromium (Playwright), бэкенд и фейковый Keitaro по настоящему HTTP: создание кампании, ошибка в гео, сценарий из видео |
+| Live-смоук | `tests/test_live.py` | приложение против настоящего Keitaro из `.env`; только по флагу `--live` |
+
+Все тесты, кроме live, не ходят в сеть и не требуют трекера. E2E-тесты сами собирают текущий фронт
+во временный каталог (нужен `npm --prefix frontend ci`) и поднимают бэкенд и фейковый Keitaro на
+свободных портах; браузер ставится один раз командой `uv run playwright install --only-shell
+chromium`.
 
 ```sh
-uv run pytest                                   # бэкенд
+uv run pytest                                   # бэкенд и E2E; live пропускается
+uv run pytest -m "not e2e"                      # без браузера
+uv run pytest tests/test_e2e.py                 # только E2E
 uv run pytest tests/test_shares.py -k three     # один тест
 npm --prefix frontend run check                 # фронт: tsc, Biome, Vitest
 npm --prefix frontend test -- src/App.test.tsx  # один файл тестов фронта
@@ -235,8 +252,26 @@ npm --prefix frontend test -- src/App.test.tsx  # один файл тестов
 uv run ruff check . && uv run ruff format --check . && uv run pytest && npm --prefix frontend run check
 ```
 
-CI (`.github/workflows/ci.yml`) запускает два задания: бэкенд (`uv sync --locked`, ruff, pytest) и
-фронт (`npm ci`, `npm run check`, `npm run build`). Действия закреплены по SHA коммита.
+CI (`.github/workflows/ci.yml`) запускает два задания: бэкенд с E2E (`uv sync --locked`, `npm ci`
+для сборки фронта, Chromium для Playwright, ruff, pytest) и фронт (`npm ci`, `npm run check`,
+`npm run build`). Действия закреплены по SHA коммита.
+
+### Live-смоук на настоящем трекере
+
+`tests/test_live.py` проходит через API приложения тот же путь, что и браузер: создаёт кампанию с
+двумя потоками, делает Fetch, добавляет второй оффер, Push, читает потоки обратно из Keitaro
+(фильтр по стране, редирект, доли 50/50) и удаляет кампанию. Без флага `--live` тест пропускается,
+даже если `.env` заполнен; с флагом он ходит в трекер из `.env`:
+
+```sh
+uv run pytest tests/test_live.py --live
+```
+
+Один прогон делает 12 запросов к Admin API (на учебном стенде все они видны в журнале). Если
+создание вернуло 201, кампания удаляется в конце, даже когда следующие проверки упали. Если упало
+само создание, тест ничего не удаляет: при сбое потоков бэкенд сам удаляет кампанию или называет её
+ID в ошибке, а при таймауте `POST /campaigns` кампания может остаться на стенде, её надо удалить
+вручную.
 
 ## Устройство
 
@@ -255,7 +290,7 @@ CI (`.github/workflows/ci.yml`) запускает два задания: бэк
 | `src/adrobot/api.py` | FastAPI-приложение: ручки `/api`, проверки `Host` и `Content-Type`, раздача собранного фронта |
 | `src/adrobot/__main__.py` | команда `adrobot`: uvicorn на `HOST:PORT` |
 | `migrations/` | Alembic: `env.py` и ревизии |
-| `tests/` | pytest; `fake_keitaro.py` это фейковый Keitaro |
+| `tests/` | pytest; `fake_keitaro.py` это фейковый Keitaro, `test_e2e.py` гоняет фронт в Chromium, `test_live.py` ходит в настоящий трекер |
 | `frontend/src/api.ts` | типизированный клиент API бэкенда |
 | `frontend/src/pages/` | экраны `CreateCampaign`, `Campaigns`, `CampaignEditor` |
 | `frontend/src/components/OfferSearch.tsx` | поиск оффера с автокомплитом |
@@ -282,7 +317,7 @@ curl -X POST -H "Content-Type: application/json" http://127.0.0.1:8000/api/strea
 | `GET /api/offers?q=<текст>` | | До 20 активных офферов `[{"id", "name"}]`: сначала оффер с ID, равным `q`, затем офферы, в имени которых есть `q` без учёта регистра; пустой `q` даёт первые 20 по ID |
 | `GET /api/campaigns` | | Кампании из Keitaro: `[{"id", "name", "alias"}]` |
 | `POST /api/campaigns` | `{"name": str, "geo": str, "offer_id": int}` | 201 `{"id", "name", "alias", "url": str \| null, "streams": [StreamState]}` |
-| `GET /api/campaigns/{id}` | | `CampaignState` из БД; 404, если кампанию ещё не загружали через Fetch |
+| `GET /api/campaigns/{id}` | | `CampaignState` из БД; 404, если кампании нет в БД: её не создавали через форму и не загружали через Fetch |
 | `POST /api/campaigns/{id}/fetch` | | `CampaignState` после синхронизации с Keitaro |
 | `POST /api/streams/{id}/offers` | `{"offer_id": int}` | `StreamState` (Add) |
 | `POST /api/streams/{id}/offers/{offer_id}/remove` | | `StreamState` |
@@ -292,7 +327,7 @@ curl -X POST -H "Content-Type: application/json" http://127.0.0.1:8000/api/strea
 | `POST /api/streams/{id}/cancel` | | `StreamState` |
 
 - `CampaignState = {"id", "name", "alias", "keitaro_admin_url", "streams": [StreamState]}`, где
-  `keitaro_admin_url` это `{KEITARO_URL}/admin/#!/campaigns/{id}` или `null`, а потоки идут по позиции.
+  `keitaro_admin_url` это `{KEITARO_URL}/admin/#!/campaign.editor/{id}` или `null`, а потоки идут по позиции.
 - `StreamState = {"id", "name", "type", "position", "has_offers": bool, "dirty": bool, "offers": [OfferState]}`.
 - `OfferState = {"id", "name", "share": int, "pinned": bool, "status": "active" | "removed",
   "state": "active" | "disabled"}`, уже в порядке строк редактора. `state` это состояние связи
@@ -311,7 +346,7 @@ curl -X POST -H "Content-Type: application/json" http://127.0.0.1:8000/api/strea
 | 409 | действие редактора невозможно: оффер уже активен, уже удалён или не удалён, закрепление удалённого, Push без изменений, без активных офферов или с суммой долей не 100, поток без офферов |
 | 415 | запрос к `/api` с методом, отличным от GET, HEAD и OPTIONS, без `Content-Type: application/json`: `{"detail": "Content-Type must be application/json"}` |
 | 422 | неверные поля; формат FastAPI: `{"detail": [{"type", "loc": ["body", "<поле>"], "msg"}]}` |
-| 502 | ошибка Keitaro с его текстом, трекер недоступен (таймаут 15 с), домен, группа или источник не найдены по имени |
+| 502 | ошибка Keitaro с его текстом, трекер недоступен (таймаут 15 с), `KEITARO_DOMAIN`, `KEITARO_GROUP` или `KEITARO_SOURCE` пусты или не найдены в Keitaro ни по ID, ни по имени |
 | 503 | `KEITARO_URL` или `KEITARO_API_KEY` не заданы |
 
 ## Ограничения
@@ -342,5 +377,9 @@ curl -X POST -H "Content-Type: application/json" http://127.0.0.1:8000/api/strea
   Bring back не даст в сумме 100.
 - Только SQLite.
 - Форматы Admin API (фильтр `country`, офферы потока, замена списка офферов через
-  `PUT /streams/{id}`) взяты из документации Keitaro, и фейковый Keitaro повторяет их; тесты
-  проверяют бэкенд против фейка, а не живого трекера.
+  `PUT /streams/{id}`) взяты из документации Keitaro и описания учебного стенда, и фейковый Keitaro
+  повторяет их. Автоматические тесты проверяют бэкенд против фейка; против живого трекера его
+  проверяет только live-смоук `tests/test_live.py` (по флагу `--live`).
+- Push заменяет список офферов потока в Keitaro целиком и не сверяется с ним: если поток поменяли в
+  Keitaro после Fetch, Push затрёт эти изменения.
+- Список кампаний берётся одним `GET /campaigns`, без постраничной загрузки (`offset`/`limit`).
