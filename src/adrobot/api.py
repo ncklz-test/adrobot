@@ -241,7 +241,7 @@ def _add_request_guards(app: FastAPI) -> None:
             media_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
             if media_type != "application/json":
                 return _detail(415, "Content-Type must be application/json")
-        # Even a GET reaches Keitaro (the campaign list), and the target logs every call:
+        # Even a GET reaches Keitaro (the campaign list), and the tracker may log every call:
         # browsers mark requests made by another site's page, e.g. an <img src> pointing here.
         if request.headers.get("sec-fetch-site") == "cross-site":
             return _detail(403, "Cross-site requests are not allowed")

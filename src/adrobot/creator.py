@@ -154,7 +154,7 @@ def _find(
     normalise: Callable[[str], str] = str,
 ) -> JSONObject:
     """The first item with an ID whose ID equals ``wanted`` or whose ``name`` matches it
-    (after ``normalise``). The test stand names its domain only by ID."""
+    (after ``normalise``): a setting names an item by its ID or by its name."""
     for item in items:
         item_id = item.get("id")
         if not isinstance(item_id, int):

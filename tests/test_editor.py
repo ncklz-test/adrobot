@@ -140,7 +140,7 @@ def test_pin_of_a_removed_offer_is_409(fetched: TestClient) -> None:
     assert post(fetched, "/offers/18002/pin", {"pinned": True}).status_code == 409
 
 
-def test_video_flow_pinned_25_then_38_37_25(fetched: TestClient) -> None:
+def test_pin_25_then_remove_gives_38_37_25(fetched: TestClient) -> None:
     ok(fetched, "/offers", {"offer_id": NEW})  # 25 x 4
     ok(fetched, "/offers/18001/pin", {"pinned": True})
     state = ok(fetched, "/offers/18002/remove")

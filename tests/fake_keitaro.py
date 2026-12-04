@@ -1,4 +1,4 @@
-"""In-memory fake of the Keitaro Admin API v1, shaped after the assignment's emulator.
+"""In-memory fake of the Keitaro Admin API v1, shaped after the Keitaro test stand.
 
 Implements only the endpoints adrobot uses (listed in ``adrobot.keitaro``). Every request is
 recorded so tests can assert payloads and call counts, and ``fail_next`` makes the next matching

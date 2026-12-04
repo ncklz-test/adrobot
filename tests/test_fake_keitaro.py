@@ -1,4 +1,4 @@
-"""The fake Keitaro answers like the assignment's emulator: 401 on a wrong key, 406 on invalid
+"""The fake Keitaro answers like the Keitaro test stand: 401 on a wrong key, 406 on invalid
 data, PUT replacing a stream's offers, DELETE removing a campaign with its streams; its seed and
 request log."""
 
@@ -112,7 +112,7 @@ def test_requests_are_recorded_and_faults_fire_once(api: TestClient, kt: FakeKei
     ]
 
 
-def test_seed_has_about_30_offers_and_the_video_campaign(kt: FakeKeitaro) -> None:
+def test_seed_has_30_offers_and_campaign_646(kt: FakeKeitaro) -> None:
     assert len(kt.offers) == 30
     assert all(
         re.fullmatch(r"\d+ .+ \[[A-Z]+-[A-Z]{2}-[A-Z]+\] \[pl es -\]", o["name"])

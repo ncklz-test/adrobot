@@ -1,9 +1,9 @@
-"""Live smoke test: the app against the Keitaro in `.env` (the employer's test stand).
+"""Live smoke test: the app against the Keitaro in `.env` (for example the Keitaro test stand).
 
 Skipped unless pytest runs with ``--live``: ``uv run pytest tests/test_live.py --live``. It goes
 through the app's own API the way the browser does: create a campaign with its two streams,
 Fetch it, add an offer, Push, read the streams back from Keitaro and delete the campaign.
-The stand logs every call; one run adds 12 entries to its journal.
+One run makes 12 Admin API calls.
 """
 
 from datetime import UTC, datetime

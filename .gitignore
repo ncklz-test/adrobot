@@ -1,10 +1,7 @@
-# secrets and local agent state
+# secrets
 .env
 .env.*
 !.env.example
-CLAUDE.local.md
-.claude/settings.local.json
-.claude/worktrees/
 
 # editors and OS
 .idea/

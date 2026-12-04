@@ -1,6 +1,6 @@
 """Keitaro Admin API v1 client.
 
-The target tracker logs every call, so the client sends no probing requests and has only these
+The tracker may log every call, so the client sends no probing requests and has only these
 endpoints: ``GET /campaigns``, ``POST /campaigns``, ``GET /campaigns/{id}``,
 ``DELETE /campaigns/{id}``, ``GET /campaigns/{id}/streams``, ``POST /streams``,
 ``PUT /streams/{id}``, ``GET /offers``, ``GET /domains``, ``GET /groups?type=campaigns`` and

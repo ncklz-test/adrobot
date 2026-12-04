@@ -103,7 +103,7 @@ const rowTexts = (body: HTMLElement) =>
     .map((row) => [...row.querySelectorAll("td")].slice(0, 2).map((cell) => cell.textContent));
 
 describe("CampaignEditor", () => {
-  it("renders the campaign like the original: header-only stream and an offers stream", async () => {
+  it("renders the campaign: a header-only stream and an offers stream", async () => {
     setup(() => undefined);
     expect(await screen.findByRole("heading", { name: "Spring push" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Fetch streams from KT" })).toBeTruthy();

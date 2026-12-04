@@ -1,7 +1,7 @@
 """End to end: the built frontend in headless Chromium, the backend and the fake Keitaro, all over
 real HTTP. The frontend is built once per run; each test starts both servers on free ports.
 
-Needs the frontend dependencies (``npm --prefix frontend install``) and the browser
+Needs the frontend dependencies (``npm --prefix frontend ci``) and the browser
 (``uv run playwright install --only-shell chromium``).
 """
 
@@ -146,7 +146,7 @@ def test_e2e_invalid_geo_is_shown_under_its_field(
     assert kt.calls("POST", "/campaigns") == []
 
 
-def test_e2e_editor_follows_the_video(
+def test_e2e_editor_fetch_add_cancel_pin_remove_push_bring_back(
     page: Page, servers: tuple[str, str], kt: FakeKeitaro
 ) -> None:
     app_url, _ = servers
